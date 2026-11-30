@@ -53,7 +53,7 @@ function matSection(o){
  const fromQuote=o.orc&&!L.length?`<button type="button" class="btn" data-mat="do-orc" data-o="${esc(o.id)}">Criar a lista a partir do orçamento</button>`:'';
  return `<h2>Material${L.length?` · ${c.chegou} de ${c.tot} chegaram`:''}</h2><p class="note" style="margin:-4px 6px 10px">Agrupado por fornecedor. Toque no estado para passar de «Por encomendar» a «Encomendado»; marque o quadrado quando chegar.</p>${matDatalist()}
  ${L.length?matGrupos(L.map(m=>({o,m}))).map(([f,list])=>matGrupoHtml(f,list,false)).join(''):`<div class="grp"><div class="empty">${o.orc?'Ainda sem lista de material. Crie-a a partir do orçamento desta obra.':'Ainda sem material nesta obra.'}</div></div>`}
- ${fromQuote}<button type="button" class="btn alt" data-mat="add" data-o="${esc(o.id)}">Adicionar material</button>`;
+ ${fromQuote}<button type="button" class="btn alt" data-mat="add" data-o="${esc(o.id)}">Adicionar material</button>${typeof stkObraSection==='function'?stkObraSection(o):''}`;
 }
 // Vista geral: material de todas as obras em curso que ainda não chegou.
 function vMaterial(){
@@ -62,7 +62,7 @@ function vMaterial(){
  const por=list.filter(x=>x.m.estado==='falta').length,enc=list.filter(x=>x.m.estado==='encomendado').length;
  return `${backHome}<h1>Material</h1><p class="sub">${list.length?`${por} por encomendar · ${enc} encomendado${enc===1?'':'s'} à espera`:'Todo o material das obras em curso já chegou.'}</p>
  <div class="chips"><button class="${tudo?'':'on'}" data-mat="vista" data-v="">Por chegar</button><button class="${tudo?'on':''}" data-mat="vista" data-v="1">Tudo</button></div>${matDatalist()}
- ${list.length?matGrupos(list).map(([f,l])=>matGrupoHtml(f,l,true)).join(''):'<div class="grp"><div class="empty">Nada por chegar. A lista de cada obra cria-se ao converter o orçamento em obra, ou na obra → Material.</div></div>'}`;
+ ${list.length?matGrupos(list).map(([f,l])=>matGrupoHtml(f,l,true)).join(''):'<div class="grp"><div class="empty">Nada por chegar. A lista de cada obra cria-se ao converter o orçamento em obra, ou na obra → Material.</div></div>'}${typeof stkGeral==='function'?stkGeral():''}`;
 }
 function matAcha(b){const o=S.obras.find(x=>x.id===b.dataset.o);return {o,m:o&&(o.material||[]).find(x=>x.id===b.dataset.id)}}
 document.addEventListener('click',async ev=>{

@@ -83,11 +83,11 @@ nav button.on{color:var(--blue)}
 .sbar{display:flex;align-items:center;gap:8px;background:var(--chip);border-radius:12px;padding:0 12px;margin-bottom:12px}.sbar svg{width:18px;height:18px;color:var(--mute)}.sbar input{flex:1;border:0;background:none;outline:0;padding:11px 0;font-size:17px}a{color:var(--blue)}.btn svg{vertical-align:-5px;margin-right:6px}.chips{flex-wrap:nowrap}
 .obra-seg{overflow-x:auto}.obra-seg button{flex:1 0 auto}.invoice-row{width:100%;border:0;background:var(--card);text-align:left}.invoice-row:focus-visible{outline-offset:-3px}.invoice-items .rt b,.invoice-items .rt span{white-space:normal;overflow-wrap:anywhere}.labor-entry{margin-top:14px}.labor-entry h2{margin-top:12px}.was{font-size:12px!important;color:var(--mute)}.was s{opacity:.8}.cat-pick{width:100%;border:0;background:var(--chip);border-radius:9px;padding:9px;font-size:15px}
 </style>
-<link rel="stylesheet" href="/quotes.css?v=20261114"><link rel="stylesheet" href="/app.css?v=20261229"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend:wght@400;600;700&display=swap"><link rel="stylesheet" href="/theme.css?v=20270111"><link rel="stylesheet" href="/desktop.css?v=20261225">
+<link rel="stylesheet" href="/quotes.css?v=20261114"><link rel="stylesheet" href="/app.css?v=20261229"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend:wght@400;600;700&display=swap"><link rel="stylesheet" href="/theme.css?v=20261130"><link rel="stylesheet" href="/desktop.css?v=20261225">
 <script src="/vendor/jspdf.umd.min.js"></script>
 <script src="/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="/quote-math.js?v=20261029"></script>
-<script src="/sync.js?v=20261228"></script>
+<script src="/sync.js?v=20261130"></script>
 <script src="/gestao.js?v=20261210"></script>
 <script src="/contabilista.js?v=20261029"></script>
 <script src="/price-tables.js?v=20261028"></script>
@@ -102,7 +102,7 @@ nav button.on{color:var(--blue)}
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261228"></script>
 <script src="/equipamentos.js?v=20261218"></script>
-<script src="/material.js?v=20261213"></script>
+<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261130"></script>
 <script src="/dashboard.js?v=20261216"></script>
 <script src="/pedido-perguntas.js?v=20261130"></script>
 <script src="/pedido.js?v=20270104"></script>
@@ -160,7 +160,7 @@ const demo=()=>({vat:23,obras:[
  {id:'t8',obra:'o2',type:'fatura',desc:'2 splits murais 18000 BTU',topic:'Ar condicionado',date:'2026-09-28',total:2214,rate:23},
  {id:'t9',obra:'o2',type:'mao_obra',desc:'Instalação · 2 dias',topic:'Ar condicionado',date:'2026-10-08',total:640,rate:0}]});
 let S;try{S=JSON.parse(localStorage.getItem('enat-contas-2'))}catch(e){}
-if(!S||!S.obras)S={vat:23,obras:[],tx:[]};S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];
+if(!S||!S.obras)S={vat:23,obras:[],tx:[]};S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.stock=S.stock||[];
 // Cada gravação marca as obras, movimentos e faturas alterados, para juntar com outros dispositivos sem perder nada.
 const save=()=>{LAST=EnatSync.stamp(S,LAST);S.ts=Date.now();try{localStorage.setItem('enat-contas-2',JSON.stringify(S))}catch(e){}push()};
 let V={tab:'home',obra:null,seg:'contas',f:'todos'},D=null;
@@ -214,7 +214,7 @@ window.addEventListener('popstate',e=>{
 function calc(o){
  const t=S.tx.filter(x=>x.obra===o.id),s=(ty,k)=>t.filter(x=>x.type===ty).reduce((a,x)=>a+x[k],0);
  const base=o.valor/(1+S.vat/100),ivaLiq=o.valor-base;
- const fb=s('fatura','base'),fi=s('fatura','iva')+s('mao_obra','iva'),ft=s('fatura','total'),de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
+ const fb=t.filter(x=>x.type==='fatura').reduce((a,x)=>a+(x.cb??x.base),0)+(typeof stkCusto==='function'?stkCusto(o):0),fi=s('fatura','iva')+s('mao_obra','iva'),ft=s('fatura','total'),de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
  const custo=fb+de+mo,lucro=base-custo,pago=ft+de+mt;
  return{o,t,base,ivaLiq,fb,fi,ft,de,mo,mt,mi,rec,custo,lucro,pago,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
 }
@@ -301,7 +301,7 @@ function planHtml(c){
 function vObra(){
  const o=S.obras.find(o=>o.id===V.obra);if(!o){V.obra=null;return vHome()}
  const c=calc(o),tp={};
- c.t.filter(x=>x.type!=='recebimento').forEach(x=>{const k=x.topic||'Geral / outros';tp[k]=(tp[k]||0)+x.base});
+ c.t.filter(x=>x.type!=='recebimento').forEach(x=>{const k=x.topic||'Geral / outros';tp[k]=(tp[k]||0)+(x.type==='fatura'&&x.cb!=null?x.cb:x.base)});if(o.stk?.length)tp['Material do stock']=stkCusto(o);
  const mx=Math.max(...Object.values(tp),1);
  let body='';
  if(V.seg==='contas')body=`<h2>Cliente</h2><div class="grp">${kv('Valor da obra c/ IVA',eur(o.valor))}${kv('Recebido',eur(c.rec))}${kv('Por receber',eur(c.porRec),'tot')}</div>${o.status==='concluida'?`<div class="q-card review-ask"><b>Avaliação no Google</b><p class="note">Obra concluída: peça ao cliente que avalie a ENAT. A mensagem vai escrita, com o link.</p><a class="btn" href="${esc(reviewHref(o))}" target="_blank" rel="noopener">Pedir avaliação por WhatsApp</a></div>`:''}
@@ -337,7 +337,7 @@ function lineItem(i){
  if(disc&&net!==null&&(list===null||Math.abs(list-net)<0.005)){if(list===null&&tot!==null&&Math.abs(tot/qty-net)>0.005){list=net;net=tot/qty}else{list=list??net;net=list*(1-disc/100)}}
  if(list!==null&&net!==null&&list>net+0.004){disc=disc??(1-net/list)*100}else{list=null;disc=null}
  net=net??0;
- return{name:String(i.name||'Artigo'),qty,unit:i.unit||'un',unit_price:net,...(list!==null?{list_price:Math.round(list*1e4)/1e4,discount:r2(disc)}:{}),vat:fin(i.vat)??23,total:tot??qty*net,cat:CATS.includes(i.cat)?i.cat:'Outros / consumíveis'};
+ return{name:String(i.name||'Artigo'),qty,unit:i.unit||'un',unit_price:net,...(list!==null?{list_price:Math.round(list*1e4)/1e4,discount:r2(disc)}:{}),vat:fin(i.vat)??23,total:tot??qty*net,...(fin(i.meters)>0?{meters:+i.meters}:{}),cat:CATS.includes(i.cat)?i.cat:'Outros / consumíveis'};
 }
 const EQ=EnatQuoteObra.EQ;
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
@@ -515,7 +515,7 @@ async function copiaAgora(){clearTimeout(pt);if(!(await sendState().catch(()=>nu
 async function restaurar(id){
  if(!confirm(`Restaurar a cópia de ${copiaLabel(id)}? O estado atual fica guardado numa cópia nova antes do restauro.`))return;
  try{await copiaAgora();const r=await API('estado/copias/'+id);if(!r.ok)throw new Error('Cópia não encontrada.');const {state}=await r.json();
-  S={...state,del:S.del||{}};S.obras=S.obras||[];S.tx=S.tx||[];S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.tx.forEach(withBase);save();COPIAS=null;render();alert('Cópia restaurada.')}
+  S={...state,del:S.del||{}};S.obras=S.obras||[];S.tx=S.tx||[];S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.stock=S.stock||[];S.tx.forEach(withBase);save();COPIAS=null;render();alert('Cópia restaurada.')}
  catch(e){alert(e.message||'Não foi possível restaurar a cópia.')}
 }
 const jpg=c=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('Não foi possível preparar a foto.')),'image/jpeg',.9));
@@ -553,7 +553,7 @@ async function lerFatura(f){
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const obra=V.scanObra;
  const loading={kind:'loading'};D=loading;sheet();
  try{const r=await lerFatura(f);if(D!==loading)return;
-  const items=(r.items||[]).map(lineItem);
+  const items=stkPrep((r.items||[]).map(lineItem));
   const b=+r.totalNoVat||items.reduce((a,i)=>a+i.total,0),t=+r.total||items.reduce((a,i)=>a+i.total*(1+i.vat/100),0);
   D={kind:'inv',obra,store:r.store||'',nif:r.nif||'',date:r.date||new Date().toISOString().slice(0,10),number:r.number||'',items,base:b,total:t,blob:LB,mime:LM};sheet();
  }catch(err){if(D!==loading)return;D=null;sheet();alert('Não consegui ler a fatura: '+(err.message||err.code||'erro')+'.')}});
@@ -565,10 +565,10 @@ function sheet(){
  trackNavigation();
  const sh=$('#sh'),d=D;
  if(!d){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}$('#ov').classList.remove('on');return}
- if(d.kind==='toc'){sh.innerHTML=tocSheet(d)}else if(d.kind==='loading'){sh.innerHTML='<div class="grab"></div><div class="empty">A ler a fatura. Pode demorar alguns segundos.</div>'}else if(d.kind==='tprod'){sh.innerHTML=tableProductDetails(d.b,d.itemIndex)}else if(d.kind==='product'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?productDetails(v,d.itemIndex):'<div class="empty">Produto não encontrado.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='invoice'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?invoiceDetails(v):'<div class="empty">Fatura não encontrada.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='labor'){sh.innerHTML=laborForm(d)}else if(d.kind==='view'){sh.innerHTML=`<div class="grab"></div><h3>${esc(d.title)}</h3>${d.url?(d.mime==='application/pdf'?`<iframe src="${d.url}" style="width:100%;height:68vh;border:0;border-radius:12px;background:#fff"></iframe>`:`<img src="${d.url}" alt="Fatura" style="width:100%;border-radius:12px">`):'<div class="empty">A abrir a fatura…</div>'}${d.url?`<a class="btn alt" href="${d.url}" target="_blank" rel="noopener">Abrir anexo</a>`:''}<button class="btn alt" data-a="invoice" data-id="${esc(d.invoiceId)}">Voltar aos dados da fatura</button><button class="btn alt" data-a="close">Fechar</button>`}else if(d.kind==='inv'){
+ if(d.kind==='toc'){sh.innerHTML=tocSheet(d)}else if(d.kind==='stk'){sh.innerHTML=stkSheet(d)}else if(d.kind==='loading'){sh.innerHTML='<div class="grab"></div><div class="empty">A ler a fatura. Pode demorar alguns segundos.</div>'}else if(d.kind==='tprod'){sh.innerHTML=tableProductDetails(d.b,d.itemIndex)}else if(d.kind==='product'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?productDetails(v,d.itemIndex):'<div class="empty">Produto não encontrado.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='invoice'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?invoiceDetails(v):'<div class="empty">Fatura não encontrada.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='labor'){sh.innerHTML=laborForm(d)}else if(d.kind==='view'){sh.innerHTML=`<div class="grab"></div><h3>${esc(d.title)}</h3>${d.url?(d.mime==='application/pdf'?`<iframe src="${d.url}" style="width:100%;height:68vh;border:0;border-radius:12px;background:#fff"></iframe>`:`<img src="${d.url}" alt="Fatura" style="width:100%;border-radius:12px">`):'<div class="empty">A abrir a fatura…</div>'}${d.url?`<a class="btn alt" href="${d.url}" target="_blank" rel="noopener">Abrir anexo</a>`:''}<button class="btn alt" data-a="invoice" data-id="${esc(d.invoiceId)}">Voltar aos dados da fatura</button><button class="btn alt" data-a="close">Fechar</button>`}else if(d.kind==='inv'){
   if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(d.blob);
   sh.innerHTML=`<div class="grab"></div><h3>Confirmar fatura</h3>${d.mime==='application/pdf'?`<a class="btn alt" href="${previewUrl}" target="_blank" rel="noopener">Abrir PDF original</a>`:`<img src="${previewUrl}" alt="Foto da fatura a guardar" style="width:100%;max-height:220px;object-fit:contain;border-radius:12px">`}<p class="note">Obra: ${esc((S.obras.find(o=>o.id===d.obra)||{}).name)}</p><div class="fld"><label><span>N.º da fatura</span><input data-k="number" value="${esc(d.number)}"></label><label><span>Fornecedor</span><input data-k="store" value="${esc(d.store)}"></label><label><span>NIF</span><input data-k="nif" inputmode="numeric" value="${esc(d.nif)}"></label><label><span>Data</span><input type="date" data-k="date" value="${esc(d.date)}"></label><label><span>Total sem IVA (€)</span><input data-k="base" inputmode="decimal" value="${(+d.base).toFixed(2)}"></label><label><span>Total com IVA (€)</span><input data-k="total" inputmode="decimal" value="${(+d.total).toFixed(2)}"></label></div>
-  <h2 style="margin-top:14px">Materiais (${d.items.length})</h2><div class="grp">${d.items.map((i,n)=>`<div class="row kv" style="flex-wrap:wrap"><div class="rt"><b>${esc(i.name)}</b><span>${i.qty} ${esc(i.unit)} × ${eur(i.unit_price)} s/ IVA</span>${hasDisc(i)?`<span class="was">Sem desconto <s>${eur(i.list_price)}</s> · −${esc(r2(i.discount))}%</span>`:''}</div><div class="rr"><b>${eur(i.total)}</b></div><select data-i="${n}" style="width:100%;margin-top:6px;border:0;background:var(--chip);border-radius:9px;padding:8px">${opt(CATS.map(c=>[c,c]),i.cat)}</select></div>`).join('')||'<div class="empty">Nenhum artigo lido.</div>'}</div>
+  <h2 style="margin-top:14px">Materiais (${d.items.length})</h2>${stkInvRows(d)}
   <button class="btn" data-a="saveinv">Guardar na obra</button><button class="btn alt" data-a="close">Cancelar</button>`;
  }else if(d.kind==='pickobra'){
   const l=[...S.obras].sort((a,b)=>(a.status==='em_curso'?0:1)-(b.status==='em_curso'?0:1));
@@ -632,7 +632,7 @@ document.addEventListener('click',async e=>{
   const t=num(D.total);if(!D.obra||t<=0){alert('Escolha uma obra e indique um valor maior que zero.');return}
   const x=withBase({id:D.id||uid(),obra:D.obra,type:D.type,desc:(D.desc||'').trim(),topic:D.type==='recebimento'?'':(D.topic||'Geral / outros'),date:D.date||today,total:t,billing:D.type==='mao_obra'?(D.billing||'nao_faturado'):undefined,rate:+D.rate||0});
   const i=S.tx.findIndex(y=>y.id===x.id);i<0?S.tx.push(x):S.tx[i]=x;save();D=null;sheet()}
- else if(a==='deltx'){S.tx=S.tx.filter(x=>x.id!==D.id);S.inv.filter(v=>v.tx===D.id&&v.foto).forEach(v=>API('foto/'+v.id,{method:'DELETE'}).catch(()=>{}));S.inv=S.inv.filter(v=>v.tx!==D.id);save();D=null;sheet()}
+ else if(a==='deltx'){S.tx=S.tx.filter(x=>x.id!==D.id);S.inv.filter(v=>v.tx===D.id&&v.foto).forEach(v=>API('foto/'+v.id,{method:'DELETE'}).catch(()=>{}));stkApagarFatura(S.inv.filter(v=>v.tx===D.id).map(v=>v.id));S.inv=S.inv.filter(v=>v.tx!==D.id);save();D=null;sheet()}
  else if(a==='saveobra'){
   if(!(D.name||'').trim()){alert('Dê um nome à obra.');return}
   const plano=(D.plano||[]).map((m,i)=>({desc:String(m.desc||'').trim()||'Prestação '+(i+1),pct:num(m.pct),date:m.date||''}));
@@ -643,7 +643,7 @@ document.addEventListener('click',async e=>{
   const i=S.obras.findIndex(y=>y.id===o.id);i<0?S.obras.push(o):S.obras[i]=o;save();D=null;sheet();
   // A obra com fotos passa a aparecer (ou deixa de aparecer) nas propostas quando muda de estado.
   if(o.port&&typeof pfPublish==='function')pfPublish().catch(()=>{})}
- else if(a==='delobra'){if(!confirm('Eliminar a obra e todos os seus movimentos?'))return;S.obras=S.obras.filter(o=>o.id!==D.id);S.tx=S.tx.filter(x=>x.obra!==D.id);S.inv=S.inv.filter(v=>v.obra!==D.id);V.obra=null;save();if(D.port&&typeof pfPublish==='function')pfPublish().catch(()=>{});D=null;sheet()}
+ else if(a==='delobra'){if(!confirm('Eliminar a obra e todos os seus movimentos?'))return;stkDevolverObra(S.obras.find(o=>o.id===D.id));stkApagarFatura(S.inv.filter(v=>v.obra===D.id).map(v=>v.id));S.obras=S.obras.filter(o=>o.id!==D.id);S.tx=S.tx.filter(x=>x.obra!==D.id);S.inv=S.inv.filter(v=>v.obra!==D.id);V.obra=null;save();if(D.port&&typeof pfPublish==='function')pfPublish().catch(()=>{});D=null;sheet()}
  else if(a==='of')V.of=id;
  else if(a==='oy')V.oy=id;
  else if(a==='per')V.per=id;
@@ -687,14 +687,14 @@ document.addEventListener('click',async e=>{
    const iid=d.iid||(d.iid=uid());
    await subirFoto(iid,d.blob,d.mime);
    const tid=uid(),st=(d.store||'').trim()||'Fornecedor';
-   S.tx.push({id:tid,obra:d.obra,type:'fatura',desc:st+(d.number?' · '+d.number:''),topic:'Geral / outros',date:d.date,total:t,base:bs,iva:t-bs,rate:Math.round((t/bs-1)*100),fx:1});
+   const tx={id:tid,obra:d.obra,type:'fatura',desc:st+(d.number?' · '+d.number:''),topic:'Geral / outros',date:d.date,total:t,base:bs,iva:t-bs,rate:Math.round((t/bs-1)*100),fx:1};S.tx.push(tx);stkGuardar(d,tx,iid);
    S.inv.push({id:iid,mime:d.mime,foto:1,tx:tid,obra:d.obra,store:st,nif:d.nif,date:d.date,number:d.number,items:d.items,rv:1});save();
    clearTimeout(pt);
    if(!(await sendState().catch(()=>null)))throw new Error('O anexo foi enviado, mas falta sincronizar a fatura.');
    D=null;sheet();
   }catch(err){
    const v=S.inv.find(v=>v.id===d.iid);
-   if(v){S.inv=S.inv.filter(x=>x!==v);S.tx=S.tx.filter(x=>x.id!==v.tx);save();}
+   if(v){S.inv=S.inv.filter(x=>x!==v);S.tx=S.tx.filter(x=>x.id!==v.tx);stkApagarFatura([v.id]);save();}
    d.saving=false;D=d;sheet();alert(err.message||'Não foi possível guardar. Tente novamente.');
   }
  }
@@ -702,7 +702,7 @@ document.addEventListener('click',async e=>{
   // Apagar tudo pede confirmação escrita e guarda antes uma cópia de segurança no servidor.
   if((prompt('Isto apaga todas as obras, movimentos e faturas em todos os dispositivos. Para confirmar, escreva APAGAR')||'').trim().toUpperCase()!=='APAGAR')return;
   try{await copiaAgora()}catch(e){alert(e.message+' Nada foi apagado.');return}
-  S={vat:S.vat,obras:[],tx:[],inv:[],leads:[],del:S.del||{}};save();COPIAS=null;alert('Dados apagados. Pode recuperá-los em Definições › Cópias de segurança.')}
+  S={vat:S.vat,obras:[],tx:[],inv:[],leads:[],stock:[],del:S.del||{}};save();COPIAS=null;alert('Dados apagados. Pode recuperá-los em Definições › Cópias de segurança.')}
  render();
 });
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.k;
@@ -722,8 +722,8 @@ let BASE=(()=>{const v=localStorage.getItem('enat-base');return v===null?null:+v
 const setBase=t=>{BASE=t;try{localStorage.setItem('enat-base',String(t))}catch(e){}};
 const keep=()=>{try{localStorage.setItem('enat-contas-2',JSON.stringify(S))}catch(e){}};
 const idle=()=>!D&&!quoteDraft&&!leadDraft&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
-const adopt=s=>{S=s;S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.tx.forEach(withBase);LAST=EnatSync.snap(S);keep();if(idle())render()};
-function mergeRemote(r){S=EnatSync.merge(S,r);S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.tx.forEach(withBase);LAST=EnatSync.snap(S);setBase(r.ts||0);S.ts=Date.now();keep();if(idle())render()}
+const adopt=s=>{S=s;S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.stock=S.stock||[];S.tx.forEach(withBase);LAST=EnatSync.snap(S);keep();if(idle())render()};
+function mergeRemote(r){S=EnatSync.merge(S,r);S.inv=S.inv||[];S.leads=S.leads||[];S.notifs=S.notifs||[];S.agenda=S.agenda||[];S.stock=S.stock||[];S.tx.forEach(withBase);LAST=EnatSync.snap(S);setBase(r.ts||0);S.ts=Date.now();keep();if(idle())render()}
 const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'agora':m<60?'há '+m+' min':'há '+Math.round(m/60)+' h'};
 const syncText=()=>SYNC==='saving'?'A sincronizar…':SYNC==='ok'?'Sincronizado '+ago(SYNCAT):OFFLINE||!navigator.onLine?'Sem ligação · guardado neste dispositivo':'Por sincronizar · guardado neste dispositivo';
 function syncPill(){const b=$('#sync');if(!b)return;b.className='sync '+SYNC;b.textContent=SYNC==='ok'?'Sincronizado':SYNC==='saving'?'A sincronizar…':OFFLINE||!navigator.onLine?'Sem ligação':'Por sincronizar';b.title=syncText()}

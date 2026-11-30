@@ -14,6 +14,7 @@ const PROMPT = `Esta imagem ou PDF é uma fatura portuguesa de um fornecedor de 
 "discount": desconto total da linha em % (ex.: 35 para 35%; descontos em cascata como 30+10 dão 37), ou null se não houver,
 "unit_price": preço unitário líquido SEM IVA depois de todos os descontos (por metro se vendido a metro),
 "vat": taxa de IVA em %, "total_no_vat": total da linha sem IVA depois do desconto,
+"meters": comprimento total em metros desta linha quando é tubo, cabo, fio ou calha (ex.: 2 rolos de 50 m = 100; se unit for "m", igual a qty), ou null se não for vendido ao comprimento ou não estiver indicado,
 "cat": uma de: ${CATS.join(' | ')}}]}
 Descontos: lê as colunas "Desc.", "Desc %", "D1/D2", "Desconto" ou semelhantes. Se houver um desconto comercial sobre toda a fatura, aplica-o também ao unit_price e inclui-o no discount de cada linha.
 Categorias: aparelhos completos (bombas de calor, ar condicionado, unidades interiores/exteriores, VMC, termoacumuladores, caldeiras, painéis solares e fotovoltaicos, inversores, ventiloconvectores) são Equipamentos;

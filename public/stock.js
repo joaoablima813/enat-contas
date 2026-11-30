@@ -129,14 +129,16 @@ function stkManRefresh(){
 }
 function stkManOk(d){
  stkManCalc(d);
- const bad=d.items.findIndex(i=>!String(i.name||'').trim()||!(+i.qty>0)||!(+i.unit_price>0));
- if(bad>=0){alert(`Artigo ${bad+1}: escreva o nome, a quantidade e o preço s/ IVA (ou remova-o).`);return false}
- if(!String(d.store||'').trim()){alert('Escreva o fornecedor.');return false}
+ // Só a quantidade e o preço são obrigatórios; fornecedor, n.º, NIF e nome do artigo são opcionais.
+ const bad=d.items.findIndex(i=>!(+i.qty>0)||!(+i.unit_price>0));
+ if(bad>=0){alert(`Artigo ${bad+1}: indique a quantidade e o preço s/ IVA (ou remova-o).`);return false}
+ d.items.forEach((i,n)=>{if(!String(i.name||'').trim())i.name='Artigo '+(n+1)});
+ if(!String(d.store||'').trim())d.store='Gasto à mão';
  return true;
 }
 function stkManRows(d){
  stkManCalc(d);const v=stkVal(d),fld=(n,f,lab,val,extra='')=>`<label class="q-field"><span>${lab}</span><input data-man="${n}" data-f="${f}" value="${esc(val)}" ${extra}></label>`;
- return `<p class="note" style="margin:-4px 6px 10px">Escreva cada artigo. Tubo e cabo em metros. Marque o que foi gasto nesta obra; o que não for gasto fica em stock.</p><div class="grp">${d.items.map((i,n)=>{
+ return `<p class="note" style="margin:-4px 6px 10px">Fornecedor, n.º da fatura, NIF e nome do artigo são opcionais; só a quantidade e o preço contam. Escreva cada artigo. Tubo e cabo em metros. Marque o que foi gasto nesta obra; o que não for gasto fica em stock.</p><div class="grp">${d.items.map((i,n)=>{
   const on=i.on!==false,m=stkIsM(i.unit);
   return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap;gap:8px"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} aria-label="Gasto nesta obra"></label><div class="rt"><b>Artigo ${n+1}</b></div><div class="rr"><b data-man-tot="${n}">${eur(i.total)}</b></div>
   <div style="width:100%;display:grid;gap:8px">${fld(n,'name','Artigo',i.name,'placeholder="Ex.: Tubo multicamada 16" maxlength="200"')}

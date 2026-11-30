@@ -462,7 +462,8 @@ test('manual invoice: items with quantity or metres and prices, split between ob
  run("D=stkManNova('o1');D.store='Leroy';D.items=[{...stkManItem(),name:'Tubo multicamada 16',unit:'m',qty:50,unit_price:2,use:20,cat:'Tubagem'},{...stkManItem(),name:'Válvula',qty:2,unit_price:10,use:2}];sheet()");
  const h=els.sh.innerHTML;assert.match(h,/Fatura à mão/);assert.match(h,/Metros comprados/);assert.match(h,/Metros gastos nesta obra/);assert.match(h,/readonly/);assert.ok(!h.includes('Abrir PDF'));
  assert.equal(run('D.base'),120);assert.equal(run('D.total'),147.6);assert.equal(run('stkVal(D).cb'),60);
- assert.equal(run("stkManOk({...D,items:[{...stkManItem(),name:''}]})"),false);
+ assert.equal(run("stkManOk({...D,items:[{...stkManItem(),unit_price:0}]})"),false,'price is required');
+ run("globalThis.g={...D,store:'',number:'',nif:'',items:[{...stkManItem(),name:'',qty:3,unit_price:5}]}");assert.equal(run('stkManOk(g)'),true,'supplier, number and name are optional');assert.equal(run('g.store'),'Gasto à mão');assert.equal(run('g.items[0].name'),'Artigo 1');
  assert.equal(run('stkManOk(D)'),true);
  const r=run('stkSplit(D,120).stock');assert.equal(r.length,1);assert.equal(r[0].qty,30);assert.equal(r[0].cu,2);assert.equal(r[0].unit,'m');
 });

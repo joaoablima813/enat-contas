@@ -1,0 +1,113 @@
+// Material das faturas: ao guardar uma fatura numa obra escolhe-se o que foi gasto nessa obra (e, no tubo e no cabo,
+// quantos metros). O que não foi gasto fica em stock, com o custo por metro/unidade, e pode ser usado noutra obra.
+// O IVA e o total da fatura (contabilista, relatórios da empresa) continuam a contar a fatura inteira;
+// só o custo da obra (materiais, lucro, margem) usa a parte gasta: tx.cb (custo s/ IVA atribuído à obra) + obra.stk.
+const STK_MCAT=new Set(['Cablagem','Cobre','Tubagem']);
+const stkR=n=>Math.round(Number(n||0)*1000)/1000;
+const stkN=n=>String(stkR(n)).replace('.',',');
+const stkNum=v=>{const n=Number(String(v??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(n)?n:null};
+const stkIsM=u=>/^(m|ml|mt|mts|metros?)\.?$/i.test(String(u||'').trim());
+// Metros totais da linha: o valor lido pela IA, a unidade "m" ou o comprimento escrito na descrição (ex.: «rolo 50m»).
+function stkMetros(i){
+ const ai=stkNum(i.meters);if(ai&&ai>0)return ai;
+ if(stkIsM(i.unit))return i.qty;
+ const m=String(i.name||'').match(/(\d+(?:[.,]\d+)?)\s*(?:m|mt|mts|metros?)\b(?!m)/i);
+ const per=m?stkNum(m[1]):null;return per&&per>0&&per<=2000?stkR(per*i.qty):null;
+}
+// Tubo, cabo e fio contam-se em metros; o resto em unidades da fatura.
+const stkEhMetro=i=>stkIsM(i.unit)||STK_MCAT.has(i.cat)||stkNum(i.meters)>0;
+// Prepara as linhas lidas: tudo marcado e tudo gasto, que é o caso mais comum.
+function stkPrep(items){
+ for(const i of items){i.on=true;if(stkEhMetro(i)){i.m=stkMetros(i);i.use=i.m}else i.use=i.qty}
+ return items;
+}
+const stkTotal=i=>stkEhMetro(i)?(i.m>0?i.m:null):i.qty;
+// Parte da linha gasta nesta obra (0 a 1). Sem metros conhecidos, conta a linha inteira.
+function stkFrac(i){
+ if(i.on===false)return 0;const t=stkTotal(i),u=stkNum(i.use);
+ if(!t||u===null)return 1;return Math.min(1,Math.max(0,u/t));
+}
+// Reparte a fatura: custo s/ IVA da obra e o que fica em stock. ratio ajusta portes, arredondamentos e totais corrigidos à mão.
+function stkSplit(d,base){
+ const items=d.items||[],sum=items.reduce((a,i)=>a+(+i.total||0),0);
+ if(!items.length||sum<=0)return{cb:base,stock:[]};
+ const ratio=base/sum;let cb=0;const stock=[];
+ for(const i of items){
+  const f=stkFrac(i),val=(+i.total||0)*ratio;cb+=val*f;
+  if(f<1&&val>0.004){const t=stkTotal(i)||i.qty||1,m=stkEhMetro(i)&&i.m>0;
+   stock.push({name:i.name,unit:m?'m':(i.unit||'un'),cat:i.cat,qty:stkR(t*(1-f)),qty0:stkR(t*(1-f)),cu:val/t})}
+ }
+ return{cb:Math.round(cb*100)/100,stock};
+}
+const stkVal=d=>{const b=num(d.base),r=stkSplit(d,b);return{cb:r.cb,st:b-r.cb}};
+// Quadro de artigos na folha «Confirmar fatura».
+function stkInvRows(d){
+ if(!d.items.length)return '<div class="grp"><div class="empty">Nenhum artigo lido. O total da fatura conta todo para a obra.</div></div>';
+ const v=stkVal(d);
+ return `<p class="note" style="margin:-4px 6px 10px">Marque o que foi gasto nesta obra. No tubo e no cabo indique os metros gastos. O que não for gasto fica em stock para usar noutra obra.</p><div class="grp">${d.items.map((i,n)=>{
+  const m=stkEhMetro(i),on=i.on!==false,t=stkTotal(i);
+  return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} aria-label="Gasto nesta obra"></label><div class="rt"><b>${esc(i.name)}</b><span>${i.qty} ${esc(i.unit)} × ${eur(i.unit_price)} s/ IVA${m&&t?' · '+stkN(t)+' m':''}</span>${hasDisc(i)?`<span class="was">Sem desconto <s>${eur(i.list_price)}</s> · −${esc(r2(i.discount))}%</span>`:''}</div><div class="rr"><b>${eur(i.total)}</b></div>
+  ${on?`<div class="eq-g2" style="width:100%;margin-top:6px">${m?`<label class="q-field"><span>Metros gastos nesta obra</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}" placeholder="${t?stkN(t):'Ex.: 20'}"></label><label class="q-field"><span>Metros na fatura</span><input data-stk-m="${n}" inputmode="decimal" value="${esc(i.m?stkN(i.m):'')}" placeholder="Ex.: 50"></label>`:(i.qty>1?`<label class="q-field"><span>Quantidade gasta (de ${stkN(i.qty)} ${esc(i.unit)})</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}"></label>`:'')}</div>`:''}
+  <select data-i="${n}" style="width:100%;margin-top:6px;border:0;background:var(--chip);border-radius:9px;padding:8px">${opt(CATS.map(c=>[c,c]),i.cat)}</select></div>`}).join('')}</div>
+ <div class="grp" id="stk-sum">${stkSumHtml(v)}</div>`;
+}
+const stkSumHtml=v=>kv('Custo para esta obra s/ IVA',eur(v.cb),'tot')+kv('Fica em stock s/ IVA',eur(Math.max(0,v.st)));
+function stkSumRefresh(){const e=document.querySelector('#stk-sum');if(e&&D?.kind==='inv')e.innerHTML=stkSumHtml(stkVal(D))}
+// Guardar: custo da obra na tx e sobras no stock (S.stock), ligadas à fatura.
+function stkGuardar(d,tx,iid){
+ const r=stkSplit(d,tx.base);
+ if(Math.abs(r.cb-tx.base)>0.004)tx.cb=r.cb;
+ S.stock=S.stock||[];
+ for(const s of r.stock)S.stock.push({id:uid(),inv:iid,from:d.obra,store:tx.desc,date:d.date,...s});
+}
+// Ao apagar uma fatura sai do stock o que ainda sobrava dela.
+function stkApagarFatura(iids){const set=new Set(iids);S.stock=(S.stock||[]).filter(s=>!set.has(s.inv))}
+// Ao apagar uma obra, o material do stock que ela usou volta ao stock.
+function stkDevolverObra(o){for(const u of o?.stk||[]){const s=(S.stock||[]).find(x=>x.id===u.sid);if(s)s.qty=stkR(s.qty+u.qty)}}
+const stkCusto=o=>(o.stk||[]).reduce((a,u)=>a+u.qty*u.cu,0);
+const stkDisp=()=>(S.stock||[]).filter(s=>s.qty>0.0005);
+const stkLinha=s=>`${stkN(s.qty)} ${esc(s.unit)} · ${eur(s.cu)}/${esc(s.unit)} s/ IVA`;
+// Obra → Material: o que veio do stock e botão para usar mais.
+function stkObraSection(o){
+ const L=o.stk||[],n=stkDisp().length;
+ return `<h2>Material do stock${L.length?' · '+eur(stkCusto(o))+' s/ IVA':''}</h2><div class="grp">${L.length?L.map(u=>`<div class="row kv"><div class="rt"><b>${esc(u.name)}</b><span>${stkN(u.qty)} ${esc(u.unit)} · ${esc(fd(u.date))}</span><button type="button" class="link neg" data-stk="devolver" data-o="${esc(o.id)}" data-id="${esc(u.id)}" style="padding:4px 0;text-align:left">Devolver ao stock</button></div><div class="rr"><b>${eur(u.qty*u.cu)}</b></div></div>`).join(''):`<div class="empty">${n?'Ainda não usou material do stock nesta obra.':'Sem material em stock. O que sobra das faturas (ex.: metros de tubo) aparece aqui.'}</div>`}</div>
+ ${n?`<button type="button" class="btn alt" data-stk="usar" data-o="${esc(o.id)}">Usar material do stock (${n})</button>`:''}`;
+}
+// Folha para escolher o material do stock gasto numa obra.
+function stkSheet(d){
+ const L=stkDisp(),o=S.obras.find(x=>x.id===d.obra);
+ return `<div class="grab"></div><h3>Usar material do stock</h3><p class="note" style="margin:-6px 4px 12px">Obra: ${esc(o?.name||'')}. Indique quanto gastou de cada artigo.</p><div class="grp">${L.length?L.map(s=>`<div class="row kv" style="flex-wrap:wrap"><div class="rt"><b>${esc(s.name)}</b><span>Em stock: ${stkLinha(s)}</span><span>${esc(s.store||'')}${s.date?' · '+esc(fd(s.date)):''}</span></div><label class="q-field" style="width:100%;margin-top:6px"><span>${s.unit==='m'?'Metros gastos':'Quantidade gasta'}</span><input data-stk-q="${esc(s.id)}" inputmode="decimal" value="${esc(d.q[s.id]??'')}" placeholder="0"></label></div>`).join(''):'<div class="empty">Sem material em stock.</div>'}</div>
+ <button class="btn" data-stk="gravar">Adicionar à obra</button><button class="btn alt" data-a="close">Cancelar</button>`;
+}
+// Vista geral do stock (Início → Material).
+function stkGeral(){
+ const L=stkDisp(),tot=L.reduce((a,s)=>a+s.qty*s.cu,0);
+ return `<h2>Stock${L.length?' · '+eur(tot)+' s/ IVA':''}</h2><div class="grp">${L.length?L.map(s=>`<div class="row kv"><div class="rt"><b>${esc(s.name)}</b><span>${stkLinha(s)}</span><span>${esc(s.store||'')}${s.date?' · '+esc(fd(s.date)):''}</span><button type="button" class="link neg" data-stk="tirar" data-id="${esc(s.id)}" style="padding:4px 0;text-align:left">Retirar do stock</button></div><div class="rr"><b>${eur(s.qty*s.cu)}</b></div></div>`).join(''):'<div class="empty">Sem material em stock. Ao guardar uma fatura numa obra, o que não for gasto fica aqui.</div>'}</div>`;
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-stk]');if(!b)return;const a=b.dataset.stk;
+ if(a==='usar'){D={kind:'stk',obra:b.dataset.o,q:{}};sheet();return}
+ if(a==='gravar'){
+  const o=S.obras.find(x=>x.id===D?.obra);if(!o)return;const hoje=new Date().toISOString().slice(0,10),add=[];
+  for(const [sid,v] of Object.entries(D.q)){const q=stkNum(v);if(!q)continue;const s=(S.stock||[]).find(x=>x.id===sid);if(!s)continue;
+   if(q<0||q>s.qty+0.0005){alert(`«${s.name}»: só há ${stkN(s.qty)} ${s.unit} em stock.`);return}add.push([s,q])}
+  if(!add.length){alert('Indique a quantidade gasta de pelo menos um artigo.');return}
+  for(const [s,q] of add){s.qty=stkR(s.qty-q);o.stk=[...(o.stk||[]),{id:uid(),sid:s.id,name:s.name,unit:s.unit,cat:s.cat,qty:q,cu:s.cu,date:hoje}]}
+  save();D=null;sheet();render();return;
+ }
+ if(a==='devolver'){const o=S.obras.find(x=>x.id===b.dataset.o),u=(o?.stk||[]).find(x=>x.id===b.dataset.id);if(!u||!confirm(`Devolver ${stkN(u.qty)} ${u.unit} de «${u.name}» ao stock?`))return;
+  stkDevolverObra({stk:[u]});if(!(S.stock||[]).some(x=>x.id===u.sid))(S.stock=S.stock||[]).push({id:u.sid,name:u.name,unit:u.unit,cat:u.cat,qty:u.qty,qty0:u.qty,cu:u.cu,store:'Devolvido de '+o.name,date:u.date});
+  o.stk=o.stk.filter(x=>x!==u);save();render();return}
+ if(a==='tirar'){const s=(S.stock||[]).find(x=>x.id===b.dataset.id);if(!s||!confirm(`Retirar «${s.name}» do stock (gasto, perdido ou já não existe)?`))return;s.qty=0;save();render();return}
+});
+document.addEventListener('input',ev=>{
+ const t=ev.target,ds=t.dataset||{};
+ if(ds.stkQ!==undefined&&D?.kind==='stk'){D.q[ds.stkQ]=t.value;return}
+ if(D?.kind!=='inv')return;
+ if(ds.stkUse!==undefined){D.items[+ds.stkUse].use=stkNum(t.value);stkSumRefresh()}
+ else if(ds.stkM!==undefined){const i=D.items[+ds.stkM];const m=stkNum(t.value);const was=i.m;i.m=m>0?m:null;if(i.use==null||i.use===was)i.use=i.m;stkSumRefresh()}
+});
+document.addEventListener('change',ev=>{
+ const t=ev.target;if(t.dataset?.stkOn===undefined||D?.kind!=='inv')return;
+ D.items[+t.dataset.stkOn].on=t.checked;sheet();
+});

@@ -14,7 +14,7 @@ function app(state,opts={}){
   fetch:opts.fetch||(()=>Promise.reject(new Error('offline'))),
   document:{querySelector:s=>s.startsWith('#')?el(s.slice(1)):null,querySelectorAll:()=>[],addEventListener(){},activeElement:{tagName:'BODY'},hidden:false,createElement:()=>el('x')}});
  c.window=c;c.addEventListener=()=>{};
- for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
+ for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
  vm.runInContext(main,c);return{c,run:s=>vm.runInContext(s,c),els};
 }
 const state={vat:23,ts:5,obras:[
@@ -416,4 +416,32 @@ test('lead page: send all the lead quotes at once, optionally with just the clie
  assert.match(h, /Enviar só o link da página do cliente/); assert.match(h, /Preparar 3 orçamentos para WhatsApp/); assert.match(h, /Enviar 3 orçamentos por email/);
  const t = run(`quoteWaText(quoteRows.map(r=>({...r.document,id:r.id})),['https://p/1','https://p/2','https://p/3'],'https://p/pedido/abc')`);
  assert.match(t, /https:\/\/p\/pedido\/abc/); assert.doesNotMatch(t, /https:\/\/p\/1/); assert.match(t, /ORC 2026\/0091[\s\S]*ORC 2026\/0093/);
+});
+
+test('invoice items: choose what was used in the obra (metres of tube/cable) and keep the rest in stock',()=>{
+ const {run}=app(structuredClone(state));
+ run(`globalThis.d={kind:'inv',obra:'o1',date:'2026-03-01',base:'120',total:'147.6',items:stkPrep([
+  lineItem({name:'Tubo multicamada 16 rolo 50m',qty:1,unit:'un',unit_price:100,total_no_vat:100,vat:23,cat:'Tubagem'}),
+  lineItem({name:'Cabo H05VV-F 3G1,5',qty:100,unit:'m',unit_price:0.5,total_no_vat:50,vat:23,cat:'Cablagem',meters:100}),
+  lineItem({name:'Válvula de esfera 1/2',qty:2,unit:'un',unit_price:10,total_no_vat:20,vat:23,cat:'Acessórios e fixação'})])}`);
+ assert.equal(run('d.items[0].m'),50,'length read from the description');assert.equal(run('d.items[1].m'),100,'metres from the AI');
+ assert.match(run('stkInvRows(d)'),/Metros gastos nesta obra/);
+ // tudo gasto: o custo da obra é o total s/ IVA da fatura
+ assert.equal(run('stkSplit(d,170).cb'),170);assert.equal(run('stkSplit(d,170).stock.length'),0);
+ run("d.items[0].use=20;d.items[1].on=false;d.items[2].use=1");
+ const r=run('stkSplit(d,170)');assert.equal(r.cb,50);assert.equal(r.stock.length,3);
+ assert.equal(run('JSON.stringify(stkSplit(d,170).stock.map(s=>[s.unit,s.qty,s.cu]))'),JSON.stringify([['m',30,2],['m',100,0.5],['un',1,10]]));
+ // guardar na obra: IVA continua a ser o da fatura inteira, o custo da obra só a parte gasta
+ run("S.tx=S.tx.filter(x=>x.obra!=='o1'||x.type!=='fatura');const tx={id:'tf',obra:'o1',type:'fatura',total:209.1,base:170,iva:39.1,rate:23,fx:1,date:'2026-03-01'};S.tx.push(tx);stkGuardar(d,tx,'iv1')");
+ assert.equal(run("calc(S.obras[0]).fb"),50);assert.equal(run("Math.round(calc(S.obras[0]).fi*100)/100"),39.1);
+ assert.equal(run('stkDisp().length'),3);assert.match(run('stkGeral()'),/Tubo multicamada/);
+ // usar 10 m de tubo noutra obra
+ run("const s=S.stock.find(x=>x.unit==='m'&&x.cu===2);s.qty-=10;S.obras[1].stk=[{id:'u1',sid:s.id,name:s.name,unit:'m',qty:10,cu:2,date:'2026-03-02'}]");
+ assert.equal(run('calc(S.obras[1]).fb'),20);assert.match(run('stkObraSection(S.obras[1])'),/Devolver ao stock/);
+ run("V.obra='o2';V.seg='material'");assert.match(run('vObra()'),/Material do stock/);run("V.seg='contas'");assert.match(run('vObra()'),/Material do stock/);
+ run("D={kind:'stk',obra:'o2',q:{}};sheet()");assert.match(run('stkSheet(D)'),/Metros gastos/);
+ // apagar a obra devolve o que usou; apagar a fatura tira as sobras do stock
+ run("stkDevolverObra(S.obras[1])");assert.equal(run("S.stock.find(x=>x.cu===2).qty"),30);
+ run("stkApagarFatura(['iv1'])");assert.equal(run('stkDisp().length'),0);
+ assert.ok(run("EnatSync.snap({stock:[{id:'a',qty:1}]})['stock:a']"),'stock syncs between devices');
 });

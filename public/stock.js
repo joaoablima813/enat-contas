@@ -15,7 +15,7 @@ function stkMetros(i){
  const per=m?stkNum(m[1]):null;return per&&per>0&&per<=2000?stkR(per*i.qty):null;
 }
 // Tubo, cabo e fio contam-se em metros; o resto em unidades da fatura.
-const stkEhMetro=i=>stkIsM(i.unit)||STK_MCAT.has(i.cat)||stkNum(i.meters)>0;
+const stkEhMetro=i=>i.man?stkIsM(i.unit):stkIsM(i.unit)||STK_MCAT.has(i.cat)||stkNum(i.meters)>0;
 // Prepara as linhas lidas: tudo marcado e tudo gasto, que é o caso mais comum.
 function stkPrep(items){
  for(const i of items){i.on=true;if(stkEhMetro(i)){i.m=stkMetros(i);i.use=i.m}else i.use=i.qty}
@@ -110,4 +110,63 @@ document.addEventListener('input',ev=>{
 document.addEventListener('change',ev=>{
  const t=ev.target;if(t.dataset?.stkOn===undefined||D?.kind!=='inv')return;
  D.items[+t.dataset.stkOn].on=t.checked;sheet();
+});
+
+// ---------- Fatura à mão: artigos escritos pelo utilizador (quantidade ou metros, preço s/ IVA e IVA) ----------
+const stkManItem=()=>({man:true,name:'',cat:'Outros / consumíveis',qty:1,unit:'un',unit_price:0,vat:S.vat||23,total:0,on:true,use:1});
+const stkManNova=obra=>({kind:'inv',manual:true,obra,store:'',nif:'',number:'',date:new Date().toISOString().slice(0,10),items:[stkManItem()],base:0,total:0});
+// Recalcula linhas e totais; m (metros na fatura) é a própria quantidade quando a unidade é o metro.
+function stkManCalc(d){
+ let b=0,t=0;for(const i of d.items){i.total=Math.round((+i.qty||0)*(+i.unit_price||0)*100)/100;i.m=stkIsM(i.unit)?(+i.qty||null):null;b+=i.total;t+=i.total*(1+(+i.vat||0)/100)}
+ if(d.items.length){d.base=Math.round(b*100)/100;d.total=Math.round(t*100)/100}
+}
+function stkManRefresh(){
+ if(!D?.manual)return;stkManCalc(D);
+ const set=(k,v)=>{const e=document.querySelector(`[data-k="${k}"]`);if(e&&document.activeElement!==e)e.value=(+v).toFixed(2)};
+ if(D.items.length){set('base',D.base);set('total',D.total)}
+ D.items.forEach((i,n)=>{const e=document.querySelector(`[data-man-tot="${n}"]`);if(e)e.textContent=eur(i.total)});
+ stkSumRefresh();
+}
+function stkManOk(d){
+ stkManCalc(d);
+ // Só a quantidade e o preço são obrigatórios; fornecedor, n.º, NIF e nome do artigo são opcionais.
+ const bad=d.items.findIndex(i=>!(+i.qty>0)||!(+i.unit_price>0));
+ if(bad>=0){alert(`Artigo ${bad+1}: indique a quantidade e o preço s/ IVA (ou remova-o).`);return false}
+ d.items.forEach((i,n)=>{if(!String(i.name||'').trim())i.name='Artigo '+(n+1)});
+ if(!String(d.store||'').trim())d.store='Gasto à mão';
+ return true;
+}
+function stkManRows(d){
+ stkManCalc(d);const v=stkVal(d),fld=(n,f,lab,val,extra='')=>`<label class="q-field"><span>${lab}</span><input data-man="${n}" data-f="${f}" value="${esc(val)}" ${extra}></label>`;
+ return `<p class="note" style="margin:-4px 6px 10px">Fornecedor, n.º da fatura, NIF e nome do artigo são opcionais; só a quantidade e o preço contam. Escreva cada artigo. Tubo e cabo em metros. Marque o que foi gasto nesta obra; o que não for gasto fica em stock.</p><div class="grp">${d.items.map((i,n)=>{
+  const on=i.on!==false,m=stkIsM(i.unit);
+  return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap;gap:8px"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} aria-label="Gasto nesta obra"></label><div class="rt"><b>Artigo ${n+1}</b></div><div class="rr"><b data-man-tot="${n}">${eur(i.total)}</b></div>
+  <div style="width:100%;display:grid;gap:8px">${fld(n,'name','Artigo',i.name,'placeholder="Ex.: Tubo multicamada 16" maxlength="200"')}
+  <div class="eq-g2"><label class="q-field"><span>Unidade</span><select data-man="${n}" data-f="unit">${opt([['un','Unidades'],['m','Metros']],m?'m':'un')}</select></label>${fld(n,'qty',m?'Metros comprados':'Quantidade',stkN(i.qty),'inputmode="decimal"')}</div>
+  <div class="eq-g2">${fld(n,'unit_price',m?'Preço por metro s/ IVA (€)':'Preço unit. s/ IVA (€)',i.unit_price?String(i.unit_price).replace('.',','):'','inputmode="decimal" placeholder="0,00"')}<label class="q-field"><span>IVA</span><select data-man="${n}" data-f="vat">${opt([[23,'23%'],[13,'13%'],[6,'6%'],[0,'Isento']],+i.vat)}</select></label></div>
+  ${on?`<label class="q-field"><span>${m?'Metros gastos nesta obra':'Quantidade gasta nesta obra'}</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}"></label>`:''}
+  <select data-i="${n}" aria-label="Categoria" style="width:100%;border:0;background:var(--chip);border-radius:9px;padding:8px">${opt(CATS.map(c=>[c,c]),i.cat)}</select>
+  ${d.items.length>1?`<button type="button" class="link neg" data-stk="man-rm" data-id="${n}" style="text-align:left;padding:4px 0">Remover artigo ${n+1}</button>`:''}</div></div>`}).join('')}</div>
+ <button type="button" class="btn alt" data-stk="man-add">Adicionar artigo</button>
+ <div class="grp" id="stk-sum">${stkSumHtml(v)}</div>`;
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-stk]');if(!b||!D?.manual)return;
+ if(b.dataset.stk==='man-add'){D.items.push(stkManItem());sheet();setTimeout(()=>document.querySelector(`[data-man="${D.items.length-1}"][data-f="name"]`)?.focus(),50)}
+ else if(b.dataset.stk==='man-rm'){D.items.splice(+b.dataset.id,1);sheet()}
+});
+document.addEventListener('input',ev=>{
+ const t=ev.target,n=t.dataset?.man;if(n===undefined||!D?.manual||t.tagName==='SELECT')return;
+ const i=D.items[+n],f=t.dataset.f;if(!i)return;
+ if(f==='name'){i.name=t.value;return}
+ const v=stkNum(t.value)??0;
+ if(f==='qty'){const was=+i.qty;i.qty=v;if(i.use==null||stkR(i.use)===stkR(was))i.use=v;const u=document.querySelector(`[data-stk-use="${n}"]`);if(u&&i.use===v)u.value=stkN(v)}
+ else if(f==='unit_price')i.unit_price=v;
+ stkManRefresh();
+});
+document.addEventListener('change',ev=>{
+ const t=ev.target,n=t.dataset?.man;if(n===undefined||!D?.manual||t.tagName!=='SELECT')return;
+ const i=D.items[+n];if(!i)return;
+ if(t.dataset.f==='unit')i.unit=t.value;else if(t.dataset.f==='vat')i.vat=+t.value;
+ sheet();
 });

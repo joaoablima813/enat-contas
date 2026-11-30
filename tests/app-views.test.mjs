@@ -24,7 +24,7 @@ const state={vat:23,ts:5,obras:[
 
 test('every screen renders with sample data, including the new management pages',()=>{
  const {run}=app(state);
- const home=run('vHome()');assert.match(home,/Pagamentos em atraso/);assert.match(home,/Fotografar fatura/);assert.match(home,/wa\.me\/351912345678/);
+ const home=run('vHome()');assert.match(home,/Pagamentos em atraso/);assert.match(home,/Anexar gasto ou fatura/);assert.match(home,/wa\.me\/351912345678/);
  assert.match(run('vObras()'),/Moradia T3/);assert.ok(!run('vObras()').includes('<Centro>'),'names are escaped');
  run("V.of='concluida'");assert.ok(!run('obrasList()').includes('Moradia T3'));run("V.of='';V.oq='araujo'");assert.match(run('obrasList()'),/Moradia T3/);
  run("V.obra='o1';V.seg='contas'");const contas=run('vObra()');assert.match(contas,/Orçamentado vs real/);assert.match(contas,/Ver o orçamento de origem/);
@@ -444,4 +444,26 @@ test('invoice items: choose what was used in the obra (metres of tube/cable) and
  run("stkDevolverObra(S.obras[1])");assert.equal(run("S.stock.find(x=>x.cu===2).qty"),30);
  run("stkApagarFatura(['iv1'])");assert.equal(run('stkDisp().length'),0);
  assert.ok(run("EnatSync.snap({stock:[{id:'a',qty:1}]})['stock:a']"),'stock syncs between devices');
+});
+
+test('«Anexar gasto ou fatura» offers photo/PDF, manual invoice and expense without invoice',()=>{
+ const {run,els}=app(structuredClone(state));
+ run("V.obra='o1';V.seg='faturas'");assert.match(run('vObra()'),/data-a="gasto" data-o="o1"[^>]*>[\s\S]*Anexar gasto ou fatura/);
+ run("D={kind:'pickobra'};sheet()");assert.match(els.sh.innerHTML,/data-a="gasto"/);
+ run("D={kind:'gasto',obra:'o1'};sheet()");const h=els.sh.innerHTML;
+ assert.match(h,/data-a="scan" data-o="o1"/);assert.match(h,/data-a="manual" data-o="o1"/);assert.match(h,/data-t="despesa"/);assert.match(h,/Moradia T3/);
+ assert.ok(!h.includes('Material do stock'),'stock option only when there is stock');
+ run("S.stock=[{id:'s1',name:'Tubo',unit:'m',qty:5,cu:1}];sheet()");assert.match(els.sh.innerHTML,/Material do stock/);
+});
+
+test('manual invoice: items with quantity or metres and prices, split between obra and stock, saved without attachment',async()=>{
+ const {run,els}=app(structuredClone(state));
+ run("D={kind:'gasto',obra:'o1'};sheet()");assert.match(els.sh.innerHTML,/data-a="manual"/);
+ run("D=stkManNova('o1');D.store='Leroy';D.items=[{...stkManItem(),name:'Tubo multicamada 16',unit:'m',qty:50,unit_price:2,use:20,cat:'Tubagem'},{...stkManItem(),name:'Válvula',qty:2,unit_price:10,use:2}];sheet()");
+ const h=els.sh.innerHTML;assert.match(h,/Fatura à mão/);assert.match(h,/Metros comprados/);assert.match(h,/Metros gastos nesta obra/);assert.match(h,/readonly/);assert.ok(!h.includes('Abrir PDF'));
+ assert.equal(run('D.base'),120);assert.equal(run('D.total'),147.6);assert.equal(run('stkVal(D).cb'),60);
+ assert.equal(run("stkManOk({...D,items:[{...stkManItem(),unit_price:0}]})"),false,'price is required');
+ run("globalThis.g={...D,store:'',number:'',nif:'',items:[{...stkManItem(),name:'',qty:3,unit_price:5}]}");assert.equal(run('stkManOk(g)'),true,'supplier, number and name are optional');assert.equal(run('g.store'),'Gasto à mão');assert.equal(run('g.items[0].name'),'Artigo 1');
+ assert.equal(run('stkManOk(D)'),true);
+ const r=run('stkSplit(D,120).stock');assert.equal(r.length,1);assert.equal(r[0].qty,30);assert.equal(r[0].cu,2);assert.equal(r[0].unit,'m');
 });

@@ -24,7 +24,7 @@ const state={vat:23,ts:5,obras:[
 
 test('every screen renders with sample data, including the new management pages',()=>{
  const {run}=app(state);
- const home=run('vHome()');assert.match(home,/Pagamentos em atraso/);assert.match(home,/Fotografar fatura/);assert.match(home,/wa\.me\/351912345678/);
+ const home=run('vHome()');assert.match(home,/Pagamentos em atraso/);assert.match(home,/Anexar gasto ou fatura/);assert.match(home,/wa\.me\/351912345678/);
  assert.match(run('vObras()'),/Moradia T3/);assert.ok(!run('vObras()').includes('<Centro>'),'names are escaped');
  run("V.of='concluida'");assert.ok(!run('obrasList()').includes('Moradia T3'));run("V.of='';V.oq='araujo'");assert.match(run('obrasList()'),/Moradia T3/);
  run("V.obra='o1';V.seg='contas'");const contas=run('vObra()');assert.match(contas,/Orçamentado vs real/);assert.match(contas,/Ver o orçamento de origem/);
@@ -444,4 +444,14 @@ test('invoice items: choose what was used in the obra (metres of tube/cable) and
  run("stkDevolverObra(S.obras[1])");assert.equal(run("S.stock.find(x=>x.cu===2).qty"),30);
  run("stkApagarFatura(['iv1'])");assert.equal(run('stkDisp().length'),0);
  assert.ok(run("EnatSync.snap({stock:[{id:'a',qty:1}]})['stock:a']"),'stock syncs between devices');
+});
+
+test('«Anexar gasto ou fatura» offers photo/PDF, manual invoice and expense without invoice',()=>{
+ const {run,els}=app(structuredClone(state));
+ run("V.obra='o1';V.seg='faturas'");assert.match(run('vObra()'),/data-a="gasto" data-o="o1"[^>]*>[\s\S]*Anexar gasto ou fatura/);
+ run("D={kind:'pickobra'};sheet()");assert.match(els.sh.innerHTML,/data-a="gasto"/);
+ run("D={kind:'gasto',obra:'o1'};sheet()");const h=els.sh.innerHTML;
+ assert.match(h,/data-a="scan" data-o="o1"/);assert.match(h,/data-a="newtx" data-o="o1" data-t="fatura"/);assert.match(h,/data-t="despesa"/);assert.match(h,/Moradia T3/);
+ assert.ok(!h.includes('Material do stock'),'stock option only when there is stock');
+ run("S.stock=[{id:'s1',name:'Tubo',unit:'m',qty:5,cu:1}];sheet()");assert.match(els.sh.innerHTML,/Material do stock/);
 });

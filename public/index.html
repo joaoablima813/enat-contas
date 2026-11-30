@@ -102,7 +102,7 @@ nav button.on{color:var(--blue)}
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261228"></script>
 <script src="/equipamentos.js?v=20261218"></script>
-<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261130"></script>
+<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261130b"></script>
 <script src="/dashboard.js?v=20261216"></script>
 <script src="/pedido-perguntas.js?v=20261130"></script>
 <script src="/pedido.js?v=20270104"></script>
@@ -566,13 +566,13 @@ function sheet(){
  const sh=$('#sh'),d=D;
  if(!d){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}$('#ov').classList.remove('on');return}
  if(d.kind==='toc'){sh.innerHTML=tocSheet(d)}else if(d.kind==='stk'){sh.innerHTML=stkSheet(d)}else if(d.kind==='loading'){sh.innerHTML='<div class="grab"></div><div class="empty">A ler a fatura. Pode demorar alguns segundos.</div>'}else if(d.kind==='tprod'){sh.innerHTML=tableProductDetails(d.b,d.itemIndex)}else if(d.kind==='product'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?productDetails(v,d.itemIndex):'<div class="empty">Produto não encontrado.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='invoice'){const v=S.inv.find(v=>v.id===d.id);sh.innerHTML=v?invoiceDetails(v):'<div class="empty">Fatura não encontrada.</div><button class="btn alt" data-a="close">Fechar</button>'}else if(d.kind==='labor'){sh.innerHTML=laborForm(d)}else if(d.kind==='view'){sh.innerHTML=`<div class="grab"></div><h3>${esc(d.title)}</h3>${d.url?(d.mime==='application/pdf'?`<iframe src="${d.url}" style="width:100%;height:68vh;border:0;border-radius:12px;background:#fff"></iframe>`:`<img src="${d.url}" alt="Fatura" style="width:100%;border-radius:12px">`):'<div class="empty">A abrir a fatura…</div>'}${d.url?`<a class="btn alt" href="${d.url}" target="_blank" rel="noopener">Abrir anexo</a>`:''}<button class="btn alt" data-a="invoice" data-id="${esc(d.invoiceId)}">Voltar aos dados da fatura</button><button class="btn alt" data-a="close">Fechar</button>`}else if(d.kind==='inv'){
-  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(d.blob);
-  sh.innerHTML=`<div class="grab"></div><h3>Confirmar fatura</h3>${d.mime==='application/pdf'?`<a class="btn alt" href="${previewUrl}" target="_blank" rel="noopener">Abrir PDF original</a>`:`<img src="${previewUrl}" alt="Foto da fatura a guardar" style="width:100%;max-height:220px;object-fit:contain;border-radius:12px">`}<p class="note">Obra: ${esc((S.obras.find(o=>o.id===d.obra)||{}).name)}</p><div class="fld"><label><span>N.º da fatura</span><input data-k="number" value="${esc(d.number)}"></label><label><span>Fornecedor</span><input data-k="store" value="${esc(d.store)}"></label><label><span>NIF</span><input data-k="nif" inputmode="numeric" value="${esc(d.nif)}"></label><label><span>Data</span><input type="date" data-k="date" value="${esc(d.date)}"></label><label><span>Total sem IVA (€)</span><input data-k="base" inputmode="decimal" value="${(+d.base).toFixed(2)}"></label><label><span>Total com IVA (€)</span><input data-k="total" inputmode="decimal" value="${(+d.total).toFixed(2)}"></label></div>
-  <h2 style="margin-top:14px">Materiais (${d.items.length})</h2>${stkInvRows(d)}
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}if(d.blob)previewUrl=URL.createObjectURL(d.blob);
+  sh.innerHTML=`<div class="grab"></div><h3>${d.manual?'Fatura à mão':'Confirmar fatura'}</h3>${d.manual?'':d.mime==='application/pdf'?`<a class="btn alt" href="${previewUrl}" target="_blank" rel="noopener">Abrir PDF original</a>`:`<img src="${previewUrl}" alt="Foto da fatura a guardar" style="width:100%;max-height:220px;object-fit:contain;border-radius:12px">`}<p class="note">Obra: ${esc((S.obras.find(o=>o.id===d.obra)||{}).name)}</p><div class="fld"><label><span>N.º da fatura</span><input data-k="number" value="${esc(d.number)}"></label><label><span>Fornecedor</span><input data-k="store" value="${esc(d.store)}"></label><label><span>NIF</span><input data-k="nif" inputmode="numeric" value="${esc(d.nif)}"></label><label><span>Data</span><input type="date" data-k="date" value="${esc(d.date)}"></label><label><span>Total sem IVA (€)</span><input data-k="base" inputmode="decimal" value="${(+d.base).toFixed(2)}"${d.manual?' readonly title="Calculado a partir dos artigos"':''}></label><label><span>Total com IVA (€)</span><input data-k="total" inputmode="decimal" value="${(+d.total).toFixed(2)}"${d.manual?' readonly title="Calculado a partir dos artigos"':''}></label></div>
+  <h2 style="margin-top:14px">Materiais (${d.items.length})</h2>${d.manual?stkManRows(d):stkInvRows(d)}
   <button class="btn" data-a="saveinv">Guardar na obra</button><button class="btn alt" data-a="close">Cancelar</button>`;
  }else if(d.kind==='gasto'){
   const o=S.obras.find(x=>x.id===d.obra)||{},n=typeof stkDisp==='function'?stkDisp().length:0,op=(a,t,ico,tt,sub,x='')=>`<button class="row invoice-row" data-a="${a}" data-o="${esc(d.obra)}"${t?` data-t="${t}"`:''}${x}><div class="av">${ic(ico)}</div><div class="rt"><b>${tt}</b><span>${sub}</span></div></button>`;
-  sh.innerHTML=`<div class="grab"></div><h3>Anexar gasto ou fatura</h3><p class="note" style="margin:-6px 4px 12px">Obra: ${esc(o.name||'')}</p><div class="grp">${op('scan','','cam','Foto ou PDF da fatura','A IA lê a fatura e os materiais')}${op('newtx','fatura','fatura','Fatura à mão','Escreva o fornecedor, o valor e o IVA')}${op('newtx','despesa','despesa','Gasto sem fatura','Ex.: combustível, portagens, pequenas compras')}${n?`<button class="row invoice-row" data-stk="usar" data-o="${esc(d.obra)}"><div class="av">${ic('despesa')}</div><div class="rt"><b>Material do stock</b><span>${n} artigo${n>1?'s':''} em stock (ex.: metros de tubo que sobraram)</span></div></button>`:''}</div><button class="btn alt" data-a="close">Cancelar</button>`;
+  sh.innerHTML=`<div class="grab"></div><h3>Anexar gasto ou fatura</h3><p class="note" style="margin:-6px 4px 12px">Obra: ${esc(o.name||'')}</p><div class="grp">${op('scan','','cam','Foto ou PDF da fatura','A IA lê a fatura e os materiais')}${op('manual','','fatura','Fatura à mão','Escreva os artigos, as quantidades ou os metros e os preços')}${op('newtx','despesa','despesa','Gasto sem fatura','Ex.: combustível, portagens, pequenas compras')}${n?`<button class="row invoice-row" data-stk="usar" data-o="${esc(d.obra)}"><div class="av">${ic('despesa')}</div><div class="rt"><b>Material do stock</b><span>${n} artigo${n>1?'s':''} em stock (ex.: metros de tubo que sobraram)</span></div></button>`:''}</div><button class="btn alt" data-a="close">Cancelar</button>`;
  }else if(d.kind==='pickobra'){
   const l=[...S.obras].sort((a,b)=>(a.status==='em_curso'?0:1)-(b.status==='em_curso'?0:1));
   sh.innerHTML=`<div class="grab"></div><h3>Anexar gasto ou fatura</h3><p class="note" style="margin:-6px 4px 12px">Escolha a obra. A seguir escolha entre foto/PDF da fatura ou adicionar à mão.</p><div class="grp">${l.length?l.map(o=>`<button class="row invoice-row" data-a="gasto" data-o="${esc(o.id)}"><div class="av">${esc(o.name[0])}</div><div class="rt"><b>${esc(o.name)}</b><span>${esc(o.client)} · ${STAT[o.status]}</span></div><div class="rr">${ic('cam')}</div></button>`).join(''):'<div class="empty">Crie uma obra primeiro.</div>'}</div>${l.length?'':'<button class="btn" data-a="newobra">Nova obra</button>'}<button class="btn alt" data-a="close">Cancelar</button>`;
@@ -654,6 +654,7 @@ document.addEventListener('click',async e=>{
  else if(a==='openquote'){const qid=Number(id);V.tab='orc';V.obra=null;quoteClient=null;window.scrollTo(0,0);if(quoteRows===null||!quoteRows.some(r=>r.id===qid))await loadQuotes();quoteOpen(qid);if(!quoteDraft)alert('Orçamento não encontrado.')}
  else if(a==='cliquote'){const c=EnatGestao.clients(S.obras,quoteRows||[]).find(c=>c.key===id);V.tab='orc';V.obra=null;quoteClient=null;quoteWa.key=null;quoteDraft=newQuote();if(c)Object.assign(quoteDraft,{client:c.name,address:c.address,contact:c.phone,email:c.email});window.scrollTo(0,0)}
  else if(a==='quickscan'){D={kind:'pickobra'};sheet();return}
+ else if(a==='manual'){D=stkManNova(b.dataset.o);sheet();return}
  else if(a==='gasto'){if(!b.dataset.o){alert('Escolha uma obra primeiro.');return}D={kind:'gasto',obra:b.dataset.o};sheet();return}
  else if(a==='planadd'){const p=D.plano||[];D.plano=[...p,{desc:'',pct:Math.max(0,r2(100-p.reduce((s,m)=>s+num(m.pct),0))),date:''}];sheet();return}
  else if(a==='planrm'){D.plano.splice(+id,1);sheet();return}
@@ -684,17 +685,17 @@ document.addEventListener('click',async e=>{
  else if(a==='eq'){D.equip=D.equip||[];const i=D.equip.indexOf(id);i<0?D.equip.push(id):D.equip.splice(i,1);sheet();return}
  else if(a==='saveinv'){
   if(D.saving)return;
-  const bs=num(D.base),t=num(D.total);if(bs<=0||t<=0||t<bs){alert('Confirme os totais sem IVA e com IVA.');return}
+  if(D.manual&&!stkManOk(D))return;const bs=num(D.base),t=num(D.total);if(bs<=0||t<=0||t<bs){alert('Confirme os totais sem IVA e com IVA.');return}
   if(!S.obras.some(o=>o.id===D.obra)){alert('Escolha uma obra para esta fatura.');return}
-  const d=D;d.saving=true;b.disabled=true;b.textContent='A guardar fatura e anexo…';
+  const d=D;d.saving=true;b.disabled=true;b.textContent=d.manual?'A guardar fatura…':'A guardar fatura e anexo…';
   try{
    const iid=d.iid||(d.iid=uid());
-   await subirFoto(iid,d.blob,d.mime);
+   if(!d.manual)await subirFoto(iid,d.blob,d.mime);
    const tid=uid(),st=(d.store||'').trim()||'Fornecedor';
    const tx={id:tid,obra:d.obra,type:'fatura',desc:st+(d.number?' · '+d.number:''),topic:'Geral / outros',date:d.date,total:t,base:bs,iva:t-bs,rate:Math.round((t/bs-1)*100),fx:1};S.tx.push(tx);stkGuardar(d,tx,iid);
-   S.inv.push({id:iid,mime:d.mime,foto:1,tx:tid,obra:d.obra,store:st,nif:d.nif,date:d.date,number:d.number,items:d.items,rv:1});save();
+   S.inv.push({id:iid,mime:d.mime||'',foto:d.manual?0:1,tx:tid,obra:d.obra,store:st,nif:d.nif,date:d.date,number:d.number,items:d.items,rv:1});save();
    clearTimeout(pt);
-   if(!(await sendState().catch(()=>null)))throw new Error('O anexo foi enviado, mas falta sincronizar a fatura.');
+   if(!(await sendState().catch(()=>null)))throw new Error(d.manual?'Não foi possível sincronizar a fatura. Verifique a ligação e tente de novo.':'O anexo foi enviado, mas falta sincronizar a fatura.');
    D=null;sheet();
   }catch(err){
    const v=S.inv.find(v=>v.id===d.iid);

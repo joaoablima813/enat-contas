@@ -98,7 +98,7 @@ nav button.on{color:var(--blue)}
 <script src="/solucoes.js?v=20261231"></script>
 <script src="/quotes.js?v=20270110"></script>
 <script src="/empresa.js?v=20261230"></script>
-<script src="/portfolio.js?v=20270111"></script><script src="/instagram.js?v=20270111"></script>
+<script src="/portfolio.js?v=20270111"></script><script src="/instagram.js?v=20261201m"></script>
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261201b"></script>
 <script src="/equipamentos.js?v=20261218"></script>
@@ -555,7 +555,10 @@ async function lerFatura(f){
  let blob=f,mime=f.type||(/\.pdf$/i.test(f.name)?'application/pdf':'');
  if(mime==='application/pdf'){if(f.size>4e6)throw new Error('PDF demasiado grande (máx. 4 MB). Envie uma foto')}
  else{blob=(await toImages(f))[0];mime='image/jpeg'}
- const r=await API('ler-fatura',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mime,data:await b64(blob)})});
+ const body=JSON.stringify({mime,data:await b64(blob)}),pede=()=>API('ler-fatura',{method:'POST',headers:{'content-type':'application/json'},body});
+ // Falha passageira do serviço de leitura (ou da rede): espera 2 s e tenta mais uma vez antes de mostrar o erro.
+ let r;try{r=await pede()}catch(e){r=null}
+ if(!r||[502,503,504].includes(r.status)){await new Promise(ok=>setTimeout(ok,2000));r=await pede()}
  if(r.status===401)throw new Error('sessão terminada, entre de novo')
  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||'falha no servidor ('+r.status+')')}
  LB=blob;LM=mime;return r.json()}

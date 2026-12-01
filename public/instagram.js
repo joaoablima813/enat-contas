@@ -1,7 +1,7 @@
 /* «Criar para Instagram»: a partir das fotos de uma obra (Fotos para o site e as propostas), a app desenha
    a publicação (1080×1350), o carrossel, a história (1080×1920) e um Reel em vídeo (1080×1920, fotos com movimento e texto),
    com o logótipo e as cores da ENAT, e escreve o texto com as hashtags locais. Tudo no telemóvel/computador, sem custos. */
-const IG={open:'',busy:'',msg:'',out:{},texto:''};
+const IG={open:'',busy:'',msg:'',out:{},texto:'',musica:'animada',ficheiro:null};
 const IG_NOME={'UPAC (fotovoltaico)':'Painéis solares fotovoltaicos','Ar condicionado':'Ar condicionado','Bomba de calor AQS':'Bomba de calor para água quente','Bomba de calor climatização':'Bomba de calor para aquecimento','Ventiloconvectores':'Ventiloconvectores','Painéis solares térmicos':'Painéis solares térmicos','Carregador automóvel':'Carregador para carro elétrico','Piso radiante':'Piso radiante','VMC':'Ventilação mecânica (VMC)','Geral / outros':'Obra concluída'};
 const IG_FRASE={'UPAC (fotovoltaico)':'Mais uma casa a produzir a própria energia','Ar condicionado':'Fresco no verão, quentinho no inverno','Bomba de calor AQS':'Água quente com uma fatura mais baixa','Bomba de calor climatização':'Casa quente com menos gastos','Piso radiante':'Conforto que vem do chão','Carregador automóvel':'Carregar o carro em casa, com segurança','VMC':'Ar novo, sem humidade nem bolores','Painéis solares térmicos':'Água quente com a energia do sol','Ventiloconvectores':'Calor e frio rápidos em cada divisão','Geral / outros':'Mais um trabalho concluído'};
 const IG_TAGS={'UPAC (fotovoltaico)':'#paineissolares #fotovoltaico #autoconsumo #energiasolar','Ar condicionado':'#arcondicionado #climatizacao #conforto','Bomba de calor AQS':'#bombadecalor #aguasquentes #poupanca','Bomba de calor climatização':'#bombadecalor #aquecimento #aerotermia','Piso radiante':'#pisoradiante #aquecimento #conforto','Carregador automóvel':'#carroeletrico #wallbox #mobilidadeeletrica','VMC':'#vmc #ventilacao #qualidadedoar','Painéis solares térmicos':'#solartermico #aguasquentes #energiasolar','Ventiloconvectores':'#ventiloconvectores #climatizacao','Geral / outros':'#energiasrenovaveis'};
@@ -48,33 +48,124 @@ function igHistoriaFrame(x,d,img,zoom=1,alpha=1){
  x.globalAlpha=alpha;if(d.logo)x.drawImage(d.logo,70,150,90*d.logo.width/d.logo.height,90);
  igPill(x,'Nova instalação ☀',70,1090,34);x.fillStyle='#fff';x.font='800 86px system-ui,Segoe UI,Arial';const n=igWrap(x,d.frase,70,1260,940,92,3);
  x.font='500 40px system-ui,Segoe UI,Arial';x.fillText('📍 '+[d.local,d.nome].filter(Boolean).join(' · '),70,1260+n*92+14);
- igRound(x,70,1680,940,130,28);x.fillStyle='#fff';x.fill();x.fillStyle='#163f1e';x.font='700 40px system-ui,Segoe UI,Arial';x.textAlign='center';x.fillText('Orçamento grátis · '+igTel(),540,1760);x.textAlign='left';x.globalAlpha=1;
+ // Sem telefone nem site: a parte de baixo fica livre para o autocolante do WhatsApp/link no Instagram.
+ x.globalAlpha=1;
 }
 async function igHistoria(d){const c=igCanvas(1080,1920);igHistoriaFrame(c.getContext('2d'),d,d.fotos[d.capa]);return c}
-// Reel: 1,2 s de capa, 2,2 s por foto com zoom lento e transição, e 2,5 s de final com o contacto. Sem música (junta-se no Instagram).
-async function igReel(d,prog){
- const c=igCanvas(1080,1920),x=c.getContext('2d'),fps=30,stream=c.captureStream(fps);
- const tipos=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],mime=tipos.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
- if(!mime)throw Error('Este navegador não consegue gravar vídeo. Use o Chrome no computador ou no Android, ou o Safari no iPhone.');
- const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6e6}),parts=[];rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
- const fotos=d.fotos.slice(0,8),cena=2.2,intro=1.4,outro=2.5,total=intro+fotos.length*cena+outro;
+// ---- Reel (1080×1920): cortes ao ritmo da música, transições variadas, texto animado e música criada na própria app
+// (sem direitos de autor). Sem telefone nem site: o autocolante do WhatsApp junta-se no Instagram. ----
+const IG_MUS={animada:{nome:'Animada',bpm:122},calma:{nome:'Calma',bpm:92},ficheiro:{nome:'Do telemóvel'},nenhuma:{nome:'Sem música'}};
+const igC=v=>v<0?0:v>1?1:v,igOut=t=>1-Math.pow(1-igC(t),3),igIO=t=>{t=igC(t);return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2},
+ igBack=t=>{t=igC(t);const k=1.7;return 1+(k+1)*Math.pow(t-1,3)+k*Math.pow(t-1,2)},igLerp=(a,b,t)=>a+(b-a)*t;
+// Reduz cada foto uma vez (com folga para o zoom e, nas fotos ao largo, para o movimento lateral): o desenho de cada frame fica leve.
+function igPre(img){const W=1080*1.15,H=1920*1.15,s=Math.max(W/img.width,H/img.height),w=Math.round(Math.min(img.width*s,1080*1.9)),h=Math.round(Math.min(img.height*s,H*1.3)),c=igCanvas(w,h);
+ c.getContext('2d').drawImage(img,(w-img.width*s)/2,(h-img.height*s)/2,img.width*s,img.height*s);return c}
+function igFoto(x,pc,zoom,px=.5,py=.5,dx=0,dy=0){const s=Math.max(1080/pc.width,1920/pc.height)*zoom,w=pc.width*s,h=pc.height*s;x.drawImage(pc,(1080-w)*px+dx,(1920-h)*py+dy,w,h)}
+const IG_MOV=[[1.06,1.17,.2,.8,.5,.5],[1.24,1.06,.5,.5,.5,.5],[1.08,1.17,.8,.2,.5,.5],[1.1,1.19,.5,.5,.25,.75]];
+function igCena(x,sc,f,pulse=0,dx=0,dy=0,zx=1){const m=IG_MOV[sc.m%4],e=igIO(f);igFoto(x,sc.pc,igLerp(m[0],m[1],e)*(1+pulse)*zx,igLerp(m[2],m[3],e),igLerp(m[4],m[5],e),dx,dy)}
+const igF=(w,s)=>`${w} ${s}px system-ui,Segoe UI,Arial`;
+// Texto animado palavra a palavra (sobe e aparece). align 'left' ou 'center'.
+function igKin(x,text,X,Y,size,maxW,tl,o={}){
+ x.font=igF(o.w||800,size);const lh=size*1.12,ws=String(text).split(/\s+/).filter(Boolean),lines=[[]];
+ for(const w of ws){const l=lines[lines.length-1],t=[...l,w].join(' ');if(l.length&&x.measureText(t).width>maxW){if(lines.length>=(o.maxL||3))break;lines.push([w])}else l.push(w)}
+ let i=0;x.save();x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=16;x.fillStyle=o.cor||'#fff';x.textAlign='left';
+ lines.forEach((l,li)=>{const sp=x.measureText(' ').width,lw=x.measureText(l.join(' ')).width;let cx=o.align==='center'?X-lw/2:X;
+  for(const w of l){const p=igC((tl-i*.07)/.32),e=igBack(p);if(p>0){x.globalAlpha=igC(p*2);x.fillText(w,cx,Y+li*lh+(1-e)*46)}cx+=x.measureText(w).width+sp;i++}});
+ x.restore();return lines.length*lh}
+// Legenda com faixa laranja que entra a deslizar e o texto por cima.
+function igCap(x,text,tl){
+ if(!text||tl<0)return;x.font=igF(800,62);const ws=String(text).split(/\s+/),lines=[];let l='';
+ for(const w of ws){const t=l?l+' '+w:w;if(l&&x.measureText(t).width>880){lines.push(l);l=w}else l=t}if(l)lines.push(l);
+ lines.slice(0,3).forEach((ln,i)=>{const p=igOut((tl-i*.09)/.3),w=x.measureText(ln).width+44,Y=1170+i*92;if(p<=0)return;
+  x.save();igRound(x,66,Y-62,w*p,84,16);x.fillStyle=igLaranja(x,66,Y-62,w,84);x.fill();x.clip();x.globalAlpha=igC((tl-i*.09-.1)/.2);x.fillStyle='#fff';x.fillText(ln,88,Y);x.restore()})}
+function igTrans(x,tipo,q,prev,next,fp,pulse){
+ const e=igIO(q);
+ if(tipo==='whip'){igCena(x,prev,fp,0,-1080*e);igCena(x,next,0,pulse,1080*(1-e));if(e>.08&&e<.92){x.globalAlpha=.28;igCena(x,next,0,0,1080*(1-e)+90);igCena(x,prev,fp,0,-1080*e-90);x.globalAlpha=1}}
+ else if(tipo==='zoom'){igCena(x,next,0,pulse,0,0,1.3-.3*e);x.globalAlpha=1-e;igCena(x,prev,fp,0,0,0,1+e*.7);x.globalAlpha=1}
+ else if(tipo==='up'){igCena(x,prev,fp,0,0,-640*e);igCena(x,next,0,pulse,0,1920*(1-e))}
+ else if(tipo==='wipe'){igCena(x,prev,fp);const bx=-420+e*1900;x.save();x.beginPath();x.moveTo(0,0);x.lineTo(bx,0);x.lineTo(bx-420,1920);x.lineTo(0,1920);x.closePath();x.clip();igCena(x,next,0,pulse);x.restore();
+  x.beginPath();x.moveTo(bx,0);x.lineTo(bx+130,0);x.lineTo(bx-290,1920);x.lineTo(bx-420,1920);x.closePath();x.fillStyle=igLaranja(x,bx-420,0,550,1920);x.fill()}
+ else{igCena(x,next,0,pulse);x.fillStyle=`rgba(255,255,255,${(1-q)*.85})`;x.fillRect(0,0,1080,1920)}
+}
+// Música criada na hora com Web Audio: bateria, baixo, acordes e arpejo, com «whoosh» em cada corte e um impacto no final.
+function igMusica(ac,out,est,t0,total,beat,cortes){
+ const sr=ac.sampleRate,nb=ac.createBuffer(1,sr,sr),nd=nb.getChannelData(0);for(let i=0;i<sr;i++)nd[i]=Math.random()*2-1;
+ const mf=m=>440*Math.pow(2,(m-69)/12),env=(g,t,a,pk,dec)=>{g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(pk,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)};
+ const osc=(type,m,t,dec,pk,a=.005,lp=0,det=0)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=mf(m);o.detune.value=det;let n=o;if(lp){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;o.connect(f);n=f}n.connect(g);g.connect(out);env(g,t,a,pk,dec);o.start(t);o.stop(t+a+dec+.05)};
+ const ruido=(t,dec,pk,type,fq,q=1)=>{const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nb;f.type=type;f.frequency.value=fq;f.Q.value=q;s.connect(f);f.connect(g);g.connect(out);env(g,t,.002,pk,dec);s.start(t,Math.random()*.5);s.stop(t+dec+.05)};
+ const bombo=(t,pk=1)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(165,t);o.frequency.exponentialRampToValueAtTime(44,t+.13);g.gain.setValueAtTime(pk,t);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g);g.connect(out);o.start(t);o.stop(t+.42)};
+ const whoosh=tc=>{if(tc-.4<t0)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nb;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(500,tc-.38);f.frequency.exponentialRampToValueAtTime(6500,tc);
+  g.gain.setValueAtTime(.0001,tc-.38);g.gain.exponentialRampToValueAtTime(.16,tc-.03);g.gain.exponentialRampToValueAtTime(.0001,tc+.12);s.connect(f);f.connect(g);g.connect(out);s.start(tc-.38);s.stop(tc+.15)};
+ const anim=est!=='calma',prog=anim?[[57,60,64],[53,57,60],[55,60,64],[55,59,62]]:[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]],raiz=anim?[45,41,48,43]:[41,40,38,36];
+ const nB=Math.ceil(total/beat)+1;
+ for(let b=0;b<nB;b++){const t=t0+b*beat,bar=Math.floor(b/4),ch=prog[bar%4],r=raiz[bar%4],pos=b%4,intro=b<4;if(t>t0+total)break;
+  if(pos===0)ch.forEach((m,i)=>osc(anim?'sawtooth':'triangle',m,t,beat*3.8,anim?.03:.05,anim?.25:.04,anim?1300:2200,i?7:-7));
+  if(anim){
+   if(intro){if(b>=2){ruido(t,.05,.12,'highpass',8000);ruido(t+beat/2,.05,.16,'highpass',8000)}continue}
+   bombo(t);if(pos===1||pos===3)ruido(t,.18,.42,'bandpass',1800,.8);ruido(t+beat/2,.05,.2,'highpass',8000);ruido(t,.03,.07,'highpass',9000);
+   osc('sawtooth',r,t+beat/2,beat*.35,.3,.005,520);
+   for(let k=0;k<2;k++)osc('triangle',ch[(b*2+k)%ch.length]+12,t+k*beat/2,.17,.07,.003,3200);
+  }else{
+   if(intro){if(b>=2)ruido(t+beat*.58,.05,.08,'highpass',7000);continue}
+   if(pos===0)bombo(t,.75);if(pos===2)bombo(t+beat/2,.6);if(pos===1||pos===3)ruido(t,.2,.26,'bandpass',1300,.7);
+   ruido(t,.04,.07,'highpass',7000);ruido(t+beat*.58,.04,.1,'highpass',7000);
+   if(pos===0||pos===2)osc('sine',r,t,beat*1.5,.42,.01);
+   if(pos===0||pos===2)ch.forEach((m,i)=>osc('sine',m+12,t+(pos?beat/2:0)+i*.03,1.1,.045,.01));
+  }
+ }
+ cortes.forEach(whoosh);const fim=cortes[cortes.length-1];bombo(fim,1.2);ruido(fim,.7,.45,'lowpass',380);
+}
+async function igReel(d,prog,opt={}){
+ let ac=opt.ac,est=opt.musica||'animada';
+ if(ac&&ac.state!=='running'){try{await ac.resume()}catch{}}if(ac&&ac.state!=='running')ac=null;
+ if(!ac)est='nenhuma';
+ let buf=null;if(est==='ficheiro'){if(!opt.ficheiro)throw Error('Escolha primeiro a música (botão «Escolher música»).');try{buf=await ac.decodeAudioData(await opt.ficheiro.arrayBuffer())}catch{throw Error('Não consegui ler esse ficheiro de música. Experimente um MP3 ou M4A.')}}
+ const beat=60/((IG_MUS[est]&&IG_MUS[est].bpm)||120),fotos=d.fotos.slice(0,8).map(igPre);
+ let sc=fotos.length>1?[...fotos.slice(1),fotos[0]]:[fotos[0],fotos[0]];while(sc.length<3)sc=sc.concat(sc);sc=sc.slice(0,8).map((pc,i)=>({pc,m:i}));
+ const S=sc.length,cb=S<=3?4:S<=5?3:2,intro=4*beat,cena=cb*beat,outro=6*beat,total=intro+S*cena+outro,TR=['flash','whip','zoom','up','wipe','whip','zoom','flash'],tr=.32;
+ const caps=Array(S).fill('');caps[0]=d.frase;caps[S-1]='Pronto a funcionar ✅';if(S>=3&&d.local)caps[Math.floor(S/2)]='📍 '+[d.local,d.mes].filter(Boolean).join(' · ');
+ if(S>=5&&d.desc)caps[1]=d.desc.length>60?d.desc.slice(0,57).replace(/\s+\S*$/,'')+'…':d.desc;
+ const cortes=[intro,...sc.map((_,i)=>intro+(i+1)*cena)];
+ const c=igCanvas(1080,1920),x=c.getContext('2d'),logo=d.logo,lw=h=>logo?h*logo.width/logo.height:0,s0={pc:fotos[0],m:1};
  const draw=t=>{
-  if(t<intro){igHistoriaFrame(x,d,fotos[0],1+t*.03,1);return}
+  x.globalAlpha=1;x.fillStyle='#0d2a13';x.fillRect(0,0,1080,1920);
+  const pulse=t>=intro?.022*Math.exp(-((t/beat)%1)*7):0;
+  if(t<intro){const tl=t;igFoto(x,fotos[0],igLerp(1.38,1.12,igOut(tl/intro)));
+   const g=x.createLinearGradient(0,0,0,1920);g.addColorStop(0,'rgba(13,42,19,.65)');g.addColorStop(.3,'rgba(13,42,19,.15)');g.addColorStop(.55,'rgba(13,42,19,.35)');g.addColorStop(1,'rgba(13,42,19,.95)');x.fillStyle=g;x.fillRect(0,0,1080,1920);
+   if(logo){x.globalAlpha=igC(tl/.4);x.drawImage(logo,80,150,lw(96),96);x.globalAlpha=1}
+   const pp=igBack((tl-.12)/.35);if(pp>0){x.save();x.translate(80,930);x.scale(pp,pp);igPill(x,'☀ OBRA CONCLUÍDA',0,-40,34);x.restore()}
+   const h=igKin(x,d.nome,80,1060,98,920,tl-.35,{maxL:3});
+   const lm=[d.local,d.mes].filter(Boolean).join(' · ');if(lm)igKin(x,'📍 '+lm,80,1060+h+10,44,920,tl-.9,{w:700,cor:'#f6a823',maxL:1});
+   return}
   const k=t-intro;
-  if(k<fotos.length*cena){const i=Math.min(fotos.length-1,Math.floor(k/cena)),f=(k-i*cena)/cena;x.fillStyle='#000';x.fillRect(0,0,1080,1920);igCover(x,fotos[i],0,0,1080,1920,1.06+f*.08,.5,.5);
-   if(f<.18&&i>0){x.globalAlpha=1-f/.18;igCover(x,fotos[i-1],0,0,1080,1920,1.14,.5,.5);x.globalAlpha=1}
-   const g=x.createLinearGradient(0,1400,0,1920);g.addColorStop(0,'rgba(13,42,19,0)');g.addColorStop(1,'rgba(13,42,19,.9)');x.fillStyle=g;x.fillRect(0,1400,1080,520);
-   if(d.logo)x.drawImage(d.logo,70,120,70*d.logo.width/d.logo.height,70);
-   x.fillStyle='#fff';x.font='800 64px system-ui,Segoe UI,Arial';x.fillText(i===0?d.nome:i===fotos.length-1?'Pronto a funcionar ✅':(d.local?'📍 '+d.local:d.nome),70,1780);return}
-  const o=(k-fotos.length*cena)/outro;x.fillStyle='#163f1e';x.fillRect(0,0,1080,1920);
-  if(d.logo)x.drawImage(d.logo,540-160*d.logo.width/d.logo.height/2,620,160*d.logo.width/d.logo.height,160);
-  x.globalAlpha=Math.min(1,o*3);x.fillStyle='#fff';x.textAlign='center';x.font='800 72px system-ui,Segoe UI,Arial';x.fillText('Orçamento grátis',540,960);
-  x.font='700 64px system-ui,Segoe UI,Arial';x.fillStyle='#f6a823';x.fillText(igTel(),540,1060);x.fillStyle='rgba(255,255,255,.9)';x.font='500 44px system-ui,Segoe UI,Arial';x.fillText('enat-pontedelima.pt',540,1150);x.textAlign='left';x.globalAlpha=1;
+  if(k<S*cena){const i=Math.min(S-1,Math.floor(k/cena)),tl=k-i*cena,f=tl/cena,prev=i?sc[i-1]:s0;
+   if(tl<tr)igTrans(x,TR[i%TR.length],tl/tr,prev,sc[i],1,pulse);else igCena(x,sc[i],f,pulse);
+   const g=x.createLinearGradient(0,900,0,1920);g.addColorStop(0,'rgba(13,42,19,0)');g.addColorStop(1,'rgba(13,42,19,.55)');x.fillStyle=g;x.fillRect(0,900,1080,1020);
+   if(logo){x.globalAlpha=.95;x.drawImage(logo,70,140,lw(66),66);x.globalAlpha=1}
+   igCap(x,caps[i],tl-.12);return}
+  const tl=k-S*cena;
+  const g=x.createLinearGradient(0,0,0,1920);g.addColorStop(0,'#1d5427');g.addColorStop(1,'#0b2410');x.fillStyle=g;x.fillRect(0,0,1080,1920);
+  x.save();x.translate(540,700);x.rotate(tl*.35);x.fillStyle='rgba(246,168,35,.09)';for(let r=0;r<12;r++){x.rotate(Math.PI/6);x.beginPath();x.moveTo(0,0);x.lineTo(-90,-1500);x.lineTo(90,-1500);x.closePath();x.fill()}x.restore();
+  if(tl<.25)igCena(x,sc[S-1],1,0,0,-1920*igIO(tl/.25));
+  const lp=igBack((tl-.15)/.45);if(logo&&lp>0){x.save();x.translate(540,700);x.scale(lp,lp);x.drawImage(logo,-lw(170)/2,-85,lw(170),170);x.restore()}
+  igKin(x,'Quer uma assim em sua casa?',540,1000,84,900,tl-.5,{align:'center',maxL:2});
+  const pp=igBack((tl-1.1)/.4);if(pp>0){x.save();x.translate(540,1230);x.scale(pp,pp);x.font=igF(700,40);const w=x.measureText('Peça orçamento grátis').width+56;igPill(x,'Peça orçamento grátis',-w/2,-38,40);x.restore()}
+  if(tl>1.5){x.save();x.globalAlpha=igC((tl-1.5)/.3);x.font=igF(400,84);x.textAlign='center';x.fillText('👇',540,1400-Math.abs(Math.sin((tl-1.5)*5))*26);x.restore()}
  };
- draw(0);rec.start(250);const t0=performance.now();
- await new Promise(ok=>{const step=()=>{const t=(performance.now()-t0)/1000;if(t>=total){ok();return}draw(t);prog&&prog(Math.round(t/total*100));requestAnimationFrame(step)};requestAnimationFrame(step)});
+ const vs=c.captureStream(30);let mdest=null,out=null;
+ if(ac&&est!=='nenhuma'){mdest=ac.createMediaStreamDestination();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.connect(comp);comp.connect(mdest)}
+ const stream=new MediaStream([...vs.getVideoTracks(),...(mdest?mdest.stream.getAudioTracks():[])]);
+ const ok=t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t),comA=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus'],semA=['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm;codecs=vp8'];
+ const mime=(mdest?comA:semA).find(ok)||['video/mp4','video/webm'].find(ok);
+ if(!mime)throw Error('Este navegador não consegue gravar vídeo. Use o Chrome no computador ou no Android, ou o Safari no iPhone.');
+ const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8e6,audioBitsPerSecond:160000}),parts=[];rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+ const clock=ac?()=>ac.currentTime:()=>performance.now()/1000,t0=clock()+.25;
+ if(out){out.gain.setValueAtTime(1,t0);out.gain.setValueAtTime(1,t0+total-1.3);out.gain.linearRampToValueAtTime(.0001,t0+total);
+  if(buf){const s=ac.createBufferSource();s.buffer=buf;s.connect(out);s.start(t0);s.stop(t0+total+.1)}else igMusica(ac,out,est,t0,total,beat,cortes.map(v=>t0+v))}
+ draw(0);rec.start(250);
+ await new Promise(okp=>{const step=()=>{const t=clock()-t0;if(t>=total){okp();return}draw(Math.max(0,t));prog&&prog(Math.max(0,Math.round(t/total*100)));requestAnimationFrame(step)};requestAnimationFrame(step)});
  draw(total-0.01);await new Promise(r=>setTimeout(r,300));
- const fim=new Promise(r=>rec.onstop=r);rec.stop();await fim;stream.getTracks().forEach(t=>t.stop());
+ const fim=new Promise(r=>rec.onstop=r);rec.stop();await fim;stream.getTracks().forEach(t=>t.stop());fotos.forEach(p=>{p.width=p.height=0});
  return new Blob(parts,{type:mime.split(';')[0]});
 }
 const igBlob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.9));
@@ -89,28 +180,34 @@ function igSection(p,k){
  const cats=(p.cats||[]).filter(c=>c.fotos.length);if(!cats.length)return '';
  return `<h2>Instagram</h2><div class="grp tpad ig">${cats.map((c,ci)=>{const key=k+'|'+ci,o=IG.open===key,out=o?IG.out:{};
   return `<button class="btn alt" data-ig="open" data-k="${esc(key)}" data-c="${(p.cats||[]).indexOf(c)}">📸 Criar para Instagram · ${esc(pfLabel(c.tipo))}</button>${o?`<div class="ig-box">
-  <p class="note">A app cria as imagens e o vídeo com as fotos desta obra, o logótipo e o contacto. No telemóvel, toque em «Partilhar» para abrir no Instagram; no computador, descarregue.</p>
+  <p class="note">A app cria as imagens e o vídeo com as fotos desta obra e o logótipo. A história e o Reel não têm telefone nem site: junte o autocolante do WhatsApp no Instagram. No telemóvel, toque em «Partilhar» para abrir no Instagram; no computador, descarregue.</p>
+  <div class="ig-mus"><span class="note">🎵 Música do Reel</span><div class="chips" style="flex-wrap:wrap">${Object.entries(IG_MUS).map(([m,v])=>`<button type="button" class="${IG.musica===m?'on':''}" data-ig="mus" data-m="${m}" aria-pressed="${IG.musica===m}">${v.nome}</button>`).join('')}</div>${IG.musica==='ficheiro'?`<label class="btn alt">${IG.ficheiro?'🎵 '+esc(IG.ficheiro.name):'Escolher música'}<input type="file" accept="audio/*" data-ig-f hidden></label>`:''}<p class="note">${{animada:'Música criada pela app, sem direitos de autor. Os cortes do vídeo seguem o ritmo.',calma:'Música calma criada pela app, sem direitos de autor. Os cortes seguem o ritmo.',ficheiro:'Use só música que pode usar (sem direitos de autor): o Instagram pode silenciar músicas comerciais.',nenhuma:'Junte a música no Instagram ao publicar: as músicas da moda costumam dar mais visualizações.'}[IG.musica]} Mantenha o ecrã ligado enquanto o Reel grava.</p></div>
   <div class="ig-acts"><button class="btn" data-ig="gerar" ${IG.busy?'disabled':''}>${IG.busy==='img'?'A criar…':'Criar publicação, carrossel e história'}</button><button class="btn" data-ig="reel" ${IG.busy?'disabled':''}>${IG.busy==='reel'?'A gravar o Reel… '+(IG.prog||0)+'%':'🎬 Criar Reel (vídeo)'}</button></div>
   ${IG.msg?`<p class="note" role="status">${esc(IG.msg)}</p>`:''}
-  <div class="ig-grid">${Object.entries(out).map(([n,v])=>`<figure>${v.video?`<video src="${v.url}" controls playsinline muted></video>`:`<img src="${v.url}" alt="">`}<figcaption>${esc(v.nome)}</figcaption><div class="ig-fa"><a class="btn alt" href="${v.url}" download="${esc(v.file)}">Descarregar</a>${navigator.canShare?`<button class="btn alt" data-ig="share" data-n="${esc(n)}">Partilhar</button>`:''}</div></figure>`).join('')}</div>
+  <div class="ig-grid">${Object.entries(out).map(([n,v])=>`<figure>${v.video?`<video src="${v.url}" controls playsinline></video>`:`<img src="${v.url}" alt="">`}<figcaption>${esc(v.nome)}</figcaption><div class="ig-fa"><a class="btn alt" href="${v.url}" download="${esc(v.file)}">Descarregar</a>${navigator.canShare?`<button class="btn alt" data-ig="share" data-n="${esc(n)}">Partilhar</button>`:''}</div></figure>`).join('')}</div>
   ${IG.texto?`<label class="q-field"><span>Texto da publicação</span><textarea rows="9" data-ig-t>${esc(IG.texto)}</textarea></label><button class="btn alt" data-ig="copiar">Copiar texto</button>`:''}
-  <p class="note">Reel: junte a música no Instagram (botão de música ao publicar). Histórias: junte uma sondagem ou a caixa de perguntas.</p></div>`:''}`}).join('')}</div>`;
+  <p class="note">No Instagram: junte o autocolante de link ou do WhatsApp na história e no Reel (a parte de baixo fica livre para isso). Histórias: junte também uma sondagem ou a caixa de perguntas.</p></div>`:''}`}).join('')}</div>`;
 }
 const igTarget=b=>{const k=b.dataset.k||IG.open,[pk]=String(k).split('|');const p=pk==='o'?pfObra()?.port:(PF_SOLO||[]).find(x=>'s:'+x.id===pk);return p?pfNorm(p):null};
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-ig-t]'))IG.texto=e.target.value});
+document.addEventListener('change',e=>{if(e.target.matches?.('[data-ig-f]')){IG.ficheiro=e.target.files[0]||null;render()}});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-ig]');if(!b)return;e.stopImmediatePropagation();
  const a=b.dataset.ig;
  if(a==='open'){const same=IG.open===b.dataset.k;Object.values(IG.out).forEach(v=>URL.revokeObjectURL(v.url));Object.assign(IG,{open:same?'':b.dataset.k,ci:Number(b.dataset.c),out:{},msg:'',texto:''});render();return}
+ if(a==='mus'){IG.musica=b.dataset.m;render();return}
  const p=igTarget(b),c=p&&p.cats[IG.ci];if(!c)return;
  if(a==='gerar'||a==='reel'){
+  // O som tem de ser ligado aqui, ainda dentro do toque (o iPhone bloqueia-o depois de esperar pelas fotos).
+  let ac=null;if(a==='reel'&&IG.musica!=='nenhuma'){try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{}}
   IG.busy=a==='reel'?'reel':'img';IG.msg='';IG.prog=0;render();
   try{
    const d=await igDados(c,p),base='enat-'+igSlug(c.tipo)+'-'+igSlug(p.local||'obra');
    if(a==='gerar'){for(const [n,f,nome] of [['pub',igPublicacao,'Publicação (1080×1350)'],['car',igCarrossel,'Carrossel (1080×1350)'],['hist',igHistoria,'História (1080×1920)']]){const blob=await igBlob(await f(d));IG.out[n]={url:URL.createObjectURL(blob),blob,nome,file:base+'-'+n+'.jpg'}}}
-   else{const blob=await igReel(d,v=>{IG.prog=v;const el=document.querySelector('[data-ig="reel"]');if(el)el.textContent='A gravar o Reel… '+v+'%'});const ext=blob.type.includes('mp4')?'mp4':'webm';IG.out.reel={url:URL.createObjectURL(blob),blob,video:true,nome:'Reel ('+Math.round(blob.size/1e5)/10+' MB)',file:base+'-reel.'+ext};if(ext==='webm')IG.msg='O vídeo saiu em formato WebM. Se o Instagram não o aceitar, crie o Reel no Chrome do Android ou no Safari do iPhone (saem em MP4).'}
+   else{const blob=await igReel(d,v=>{IG.prog=v;const el=document.querySelector('[data-ig="reel"]');if(el)el.textContent='A gravar o Reel… '+v+'%'},{ac,musica:IG.musica,ficheiro:IG.ficheiro});const ext=blob.type.includes('mp4')?'mp4':'webm';IG.out.reel={url:URL.createObjectURL(blob),blob,video:true,nome:'Reel ('+Math.round(blob.size/1e5)/10+' MB)',file:base+'-reel.'+ext};if(ext==='webm')IG.msg='O vídeo saiu em formato WebM. Se o Instagram não o aceitar, crie o Reel no Chrome do Android ou no Safari do iPhone (saem em MP4).'}
    IG.texto=IG.texto||igTexto(c,p);
   }catch(err){IG.msg=err.message||'Não foi possível criar.'}
+  if(ac)try{ac.close()}catch{}
   IG.busy='';render();return;
  }
  if(a==='share'){const v=IG.out[b.dataset.n];if(!v)return;const f=new File([v.blob],v.file,{type:v.blob.type});try{if(navigator.canShare({files:[f]}))await navigator.share({files:[f],text:IG.texto});else IG.msg='Este dispositivo não partilha ficheiros: use «Descarregar».'}catch{}render();return}

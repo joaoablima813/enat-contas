@@ -11,11 +11,23 @@ function fatLista(){
  return (S.inv||[]).filter(v=>(FAT.f==='todas'||(FAT.f==='pagas')===fatPaga(v))&&(!q.length||(t=>q.every(w=>t.includes(w)))(fatTexto(v))))
   .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 }
+// «Subfaturas»: uma fatura cujo material foi dividido por várias obras mostra o gasto de cada obra (abre-se por obra).
+function fatPorObra(v){
+ if(typeof stkItensObra!=='function')return [];
+ const ids=[v.obra,...S.obras.filter(o=>o.id!==v.obra).map(o=>o.id)],out=[];
+ for(const id of ids){const L=stkItensObra(v,id);if(!L.length||id!==v.obra&&!L.some(x=>x.qty>0))continue;
+  out.push({o:S.obras.find(x=>x.id===id),cb:L.reduce((a,x)=>a+x.cb,0),ct:L.reduce((a,x)=>a+x.ct,0),n:L.length})}
+ return out.filter(g=>g.o);
+}
+function fatSub(v){
+ const G=fatPorObra(v);if(G.length<2)return '';const t=fatTx(v),ab=FAT.aberta===v.id,st=Math.max(0,(t.total||0)-G.reduce((a,g)=>a+g.ct,0));
+ return `<button type="button" class="link" data-fat="sub" data-id="${esc(v.id)}" style="width:100%;text-align:left;padding:6px 0 0">${ab?'▾':'▸'} Dividida por ${G.length} obras</button>${ab?`<div style="width:100%;margin-top:6px;border-left:3px solid var(--line,#ddd);padding-left:10px">${G.map(g=>`<button type="button" class="row kv" data-a="invoice" data-id="${esc(v.id)}" data-o="${esc(g.o.id)}" style="width:100%;background:none;border:0;padding:6px 0;color:inherit;font:inherit;text-align:left"><div class="rt"><b>${esc(g.o.name)}</b><span>${g.n} artigo${g.n===1?'':'s'} · ${eur(g.cb)} s/ IVA</span></div><div class="rr"><b>${eur(g.ct)}</b><span>Ver material ›</span></div></button>`).join('')}${st>0.5?`<div class="row kv" style="padding:6px 0"><div class="rt"><span>Ainda em stock</span></div><div class="rr"><b>${eur(st)}</b></div></div>`:''}</div>`:''}`;
+}
 function fatLinha(v){
  const t=fatTx(v),o=S.obras.find(x=>x.id===v.obra),p=fatPaga(v);
  return `<div class="row kv" style="flex-wrap:wrap"><button type="button" class="rt" data-a="invoice" data-id="${esc(v.id)}" style="text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;flex:1;min-width:0"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name,v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span></button>
   <div class="rr"><b>${eur(t.total||0)}</b><span class="${p?'pos':'neg'}">${p?'Paga'+(v.pagoEm?' a '+esc(fd(v.pagoEm)):''):'Por pagar'}</span></div>
-  <button type="button" class="link${p?'':' pos'}" data-fat="pagar" data-id="${esc(v.id)}" style="width:100%;text-align:left;padding:6px 0 0">${p?'Marcar como não paga':'Marcar como paga'}</button></div>`;
+  ${fatSub(v)}<button type="button" class="link${p?'':' pos'}" data-fat="pagar" data-id="${esc(v.id)}" style="width:100%;text-align:left;padding:6px 0 0">${p?'Marcar como não paga':'Marcar como paga'}</button></div>`;
 }
 const fatRes=()=>{const L=fatLista();return `<div class="grp">${L.length?L.map(fatLinha).join(''):`<div class="empty">${FAT.q?'Nenhuma fatura encontrada.':'Sem faturas.'}</div>`}</div>`};
 function vFaturas(){
@@ -40,6 +52,7 @@ document.addEventListener('click',e=>{
  if(a==='f'){FAT.f=b.dataset.id;render()}
  else if(a==='pagar'){fatMarcar(b.dataset.id);if(D?.kind==='invoice')sheet();render()}
  else if(a==='sheet'&&D?.kind==='inv'){D.pago=+b.dataset.id;sheet()}
+ else if(a==='sub'){FAT.aberta=FAT.aberta===b.dataset.id?'':b.dataset.id;const r=document.querySelector('#fat-res');if(r)r.innerHTML=fatRes();else render()}
 });
 document.addEventListener('input',e=>{if(e.target.id!=='fat-q')return;FAT.q=e.target.value;const r=document.querySelector('#fat-res');if(r)r.innerHTML=fatRes()});
 

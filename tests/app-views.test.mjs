@@ -509,6 +509,9 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  // a fatura na lista da obra mostra só a parte gasta; os detalhes mostram onde está cada artigo e deixam alterar
  assert.match(run("invRow(S.inv[0],'o1')"),/1874,83[\s\S]*Material gasto nesta obra/);
  assert.doesNotMatch(run("invoiceDetails(S.inv[0])"),/na obra/);
+ // separador Faturas: a fatura aparece uma vez, com o total, e abre o gasto de cada obra
+ run("FAT.q='';FAT.f='todas';FAT.aberta=''");let fr=run('fatRes()');assert.equal((fr.match(/FT 2026\/491/g)||[]).length,1);assert.match(fr,/3385,88[\s\S]*Dividida por 2 obras/);
+ run("FAT.aberta='iv1'");fr=run('fatRes()');assert.match(fr,/data-o="o1"[\s\S]*1874,83[\s\S]*data-o="o2"[\s\S]*647,6/);assert.match(fr,/Ainda em stock/);
  run("D=stkEditNova('iv1')");assert.doesNotMatch(run('stkEditSheet(D)'),/noutras obras/);
  run("D.items[0].use=20");assert.equal(run('stkEditar(D)'),false,'cannot use more than what is left after the other obra');
  run("D.items[0].use=10");assert.equal(run('stkEditar(D)'),true);

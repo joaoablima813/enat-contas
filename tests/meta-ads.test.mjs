@@ -56,3 +56,38 @@ test('meta-ads: Meta errors are reported', async () => {
   const fetcher = async () => new Response(JSON.stringify({ error: { message: 'Invalid OAuth access token' } }), { status: 400 });
   await assert.rejects(syncMetaAds(mem(), { token: 'x', fetcher }), /Invalid OAuth/);
 });
+
+test('meta-ads: imports the Ads Manager report (PT or EN, ad set rows summed per campaign and day)', async () => {
+  const { importarRelatorioMeta, lerRelatorioMeta, numeroRelatorio, diaRelatorio } = await import('../netlify/lib/meta-ads.mjs');
+  assert.equal(numeroRelatorio('1.234,56'), 1234.56);
+  assert.equal(numeroRelatorio('1,234.56'), 1234.56);
+  assert.equal(numeroRelatorio('3,5'), 3.5);
+  assert.equal(diaRelatorio('29/11/2026'), '2026-11-29');
+  assert.equal(diaRelatorio('2026-11-29'), '2026-11-29');
+  const pt = [
+    ['Nome da campanha', 'Nome do conjunto de anúncios', 'Dia', 'Entrega da campanha', 'Valor usado (EUR)', 'Impressões', 'Cliques na ligação', 'Leads'],
+    ['Bomba de calor', 'BC 1', '2026-11-28', 'active', '4,10', '500', '6', '1'],
+    ['Bomba de calor', 'BC 2', '2026-11-28', 'active', '2,90', '300', '4', ''],
+    ['Ar condicionado', 'AC', '2026-11-28', 'inactive', '3', '200', '2', '0'],
+    ['', '', '', '', '10', '1000', '12', '1'],
+  ];
+  const r = lerRelatorioMeta(pt);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.dias['2026-11-28']['n:Bomba de calor'])), { custo: 7, impressoes: 800, cliques: 10, leads: 1 });
+  assert.equal(r.campanhas['n:Ar condicionado'].estado, 'PAUSED');
+  assert.throws(() => lerRelatorioMeta([['Valor usado (EUR)'], ['3']]), /Nome da campanha/);
+
+  const store = mem();
+  store.m.set('info', { conta: '1', campanhas: { c1: { nome: 'Bomba de calor', estado: 'ACTIVE', orcamentoDia: 7 } } });
+  store.m.set('dias', { '2026-11-28': { c1: { custo: 99, impressoes: 1, cliques: 1, leads: 9 } }, '2026-11-20': { c1: { custo: 5, impressoes: 1, cliques: 1, leads: 0 } } });
+  const en = [['Campaign name', 'Day', 'Amount spent (EUR)', 'Impressions', 'Link clicks', 'Leads'], ['Bomba de calor', '2026-11-28', '7', '800', '10', '1'], ['Novo', '2026-11-29', '1.5', '50', '1', '0']];
+  const out = await importarRelatorioMeta(store, en, { now: Date.parse('2026-12-01T10:00:00Z') });
+  assert.equal(out.ok, true); assert.equal(out.dias, 2); assert.equal(out.de, '2026-11-28');
+  const dias = store.m.get('dias'), info = store.m.get('info');
+  assert.equal(dias['2026-11-28'].c1.custo, 7, 'same name reuses the API campaign id and replaces the day');
+  assert.equal(dias['2026-11-20'].c1.custo, 5, 'days outside the report are kept');
+  assert.equal(info.campanhas.c1.orcamentoDia, 7);
+  assert.equal(info.campanhas['n:Novo'].nome, 'Novo');
+  assert.equal(info.fonte, 'relatorio');
+  const res = resumoMetaAds(dias, info, 7, { now: Date.parse('2026-12-01T10:00:00Z') });
+  assert.equal(res.resumo.custo, 8.5);
+});

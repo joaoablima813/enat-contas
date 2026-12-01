@@ -14,7 +14,7 @@ function app(state,opts={}){
   fetch:opts.fetch||(()=>Promise.reject(new Error('offline'))),
   document:{querySelector:s=>s.startsWith('#')?el(s.slice(1)):null,querySelectorAll:()=>[],addEventListener(){},activeElement:{tagName:'BODY'},hidden:false,createElement:()=>el('x')}});
  c.window=c;c.addEventListener=()=>{};
- for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
+ for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
  vm.runInContext(main,c);return{c,run:s=>vm.runInContext(s,c),els};
 }
 const state={vat:23,ts:5,obras:[
@@ -518,4 +518,18 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  // fatura com a linha já com IVA: o ratio leva aos totais confirmados
  run(`globalThis.e={kind:'inv',obra:'o1',base:'100',total:'123',items:stkPrep([lineItem({name:'A',qty:10,unit:'un',unit_price:12.3,total_no_vat:123,vat:23,cat:'Outros / consumíveis'})])};e.items[0].use=4`);
  const k=JSON.parse(run('JSON.stringify(stkVal(e))'));assert.equal(k.cb,40);assert.equal(k.ct,49.2);
+});
+
+test('Faturas tab: every supplier invoice with search and paid / unpaid, chosen when the invoice is submitted',()=>{
+ const {run}=app(structuredClone(state));
+ run("S.inv=[{id:'f1',tx:'tq1',obra:'o1',store:'ERGES',nif:'507718275',number:'FT 2026/491',date:'2026-11-23',items:[{name:'Modulo Longi'}],pago:1,pagoEm:'2026-11-24'},{id:'f2',tx:'tq2',obra:'o1',store:'Sanipower',number:'FT A/77',date:'2026-11-25',items:[{name:'Tubo multicamada'}]}];S.tx.push({id:'tq1',obra:'o1',type:'fatura',total:100,base:81.3,iva:18.7},{id:'tq2',obra:'o1',type:'fatura',total:50,base:40.65,iva:9.35})");
+ run("V.obra=null;V.tab='fat';render()");
+ let h=run('vFaturas()');assert.match(h,/ERGES/);assert.match(h,/Sanipower/);assert.match(h,/por pagar: 1 \(50,00/);
+ run("FAT.q='491'");h=run('fatRes()');assert.match(h,/ERGES/);assert.doesNotMatch(h,/Sanipower/);
+ run("FAT.q='multicamada'");assert.match(run('fatRes()'),/Sanipower/);
+ run("FAT.q='';FAT.f='porpagar'");h=run('fatRes()');assert.doesNotMatch(h,/ERGES/);assert.match(h,/Marcar como paga/);
+ run("fatMarcar('f2')");assert.equal(run("S.inv[1].pago"),1);assert.ok(run("S.inv[1].pagoEm"));
+ run("D={kind:'inv',obra:'o1',store:'X',number:'1',date:'2026-12-01',items:[],base:10,total:12.3};sheet()");
+ assert.match(run("document.querySelector('#sheet')?.innerHTML||fatPagoEscolha(D)"),/Já paga[\s\S]*Não paga/);
+ assert.match(run("invoiceDetails(S.inv[0])"),/Paga a/);
 });

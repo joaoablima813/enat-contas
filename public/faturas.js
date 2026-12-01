@@ -3,7 +3,9 @@
 const FAT={q:'',f:'todas'};
 const fatPaga=v=>v.pago===1||v.pago===true;
 const fatTx=v=>(S.tx||[]).find(x=>x.id===v.tx)||{};
-const fatTexto=v=>norm([v.store,v.number,v.nif,v.date,fd(v.date),(S.obras.find(o=>o.id===v.obra)||{}).name,...(v.items||[]).map(i=>i.name)].join(' '));
+// Obras que também usaram material desta fatura (tirado do stock dela).
+const fatOutrasObras=v=>{const sids=new Set((S.stock||[]).filter(s=>s.inv===v.id).map(s=>s.id));return S.obras.filter(o=>o.id!==v.obra&&(o.stk||[]).some(u=>sids.has(u.sid))).map(o=>o.name)};
+const fatTexto=v=>norm([v.store,v.number,v.nif,v.date,fd(v.date),(S.obras.find(o=>o.id===v.obra)||{}).name,...fatOutrasObras(v),...(v.items||[]).map(i=>i.name)].join(' '));
 function fatLista(){
  const q=norm(FAT.q).trim().split(/\s+/).filter(Boolean);
  return (S.inv||[]).filter(v=>(FAT.f==='todas'||(FAT.f==='pagas')===fatPaga(v))&&(!q.length||(t=>q.every(w=>t.includes(w)))(fatTexto(v))))
@@ -11,7 +13,7 @@ function fatLista(){
 }
 function fatLinha(v){
  const t=fatTx(v),o=S.obras.find(x=>x.id===v.obra),p=fatPaga(v);
- return `<div class="row kv" style="flex-wrap:wrap"><button type="button" class="rt" data-a="invoice" data-id="${esc(v.id)}" style="text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;flex:1;min-width:0"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name,v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span></button>
+ return `<div class="row kv" style="flex-wrap:wrap"><button type="button" class="rt" data-a="invoice" data-id="${esc(v.id)}" style="text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;flex:1;min-width:0"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name,...fatOutrasObras(v),v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span></button>
   <div class="rr"><b>${eur(t.total||0)}</b><span class="${p?'pos':'neg'}">${p?'Paga'+(v.pagoEm?' a '+esc(fd(v.pagoEm)):''):'Por pagar'}</span></div>
   <button type="button" class="link${p?'':' pos'}" data-fat="pagar" data-id="${esc(v.id)}" style="width:100%;text-align:left;padding:6px 0 0">${p?'Marcar como não paga':'Marcar como paga'}</button></div>`;
 }

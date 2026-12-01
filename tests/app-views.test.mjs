@@ -500,7 +500,8 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  assert.equal(run("S.tx.length"),nTx);assert.equal(run("S.inv.length"),nInv,'invoice saved only once');
  assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),8);
  const c2=JSON.parse(run("JSON.stringify(calc(S.obras[1]))"));
- assert.equal(Math.round(c2.fb*100)/100,526.5);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
+ assert.equal(Math.round(c2.fb*100)/100,526.5);
+ const fl=run("V.obra='o2';V.seg='faturas';vObra()");assert.match(fl,/ERGES[\s\S]*1 artigo desta fatura[\s\S]*gravada na obra[\s\S]*647,6/);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
  // pedir mais do que há em stock é recusado
  run("D.items[0].use=9");assert.match(JSON.parse(run('JSON.stringify(stkVal(D))')).falta,/só há 8/);
  // a fatura na lista da obra mostra só a parte gasta; os detalhes mostram onde está cada artigo e deixam alterar

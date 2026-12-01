@@ -28,20 +28,25 @@ function stkFrac(i){
  if(!t||u===null)return 1;return Math.min(1,Math.max(0,u/t));
 }
 // Reparte a fatura: custo s/ IVA da obra e o que fica em stock. ratio ajusta portes, arredondamentos e totais corrigidos à mão.
-function stkSplit(d,base){
- const items=d.items||[],sum=items.reduce((a,i)=>a+(+i.total||0),0);
- if(!items.length||sum<=0)return{cb:base,stock:[]};
- const ratio=base/sum;let cb=0;const stock=[];
+// O custo c/ IVA (ct) usa o IVA de cada linha e acerta pelo total c/ IVA da fatura, por isso serve tanto para faturas
+// com preços s/ IVA como para as que mostram o valor da linha já com IVA (o ratio leva tudo aos totais confirmados).
+const stkIvr=i=>{const v=Number(i?.vat);return i?.vat!=null&&Number.isFinite(v)&&v>=0&&v<=30?v:(S.vat??23)};
+function stkSplit(d,base,total){
+ const items=d.items||[],sum=items.reduce((a,i)=>a+(+i.total||0),0),T=+total>0?+total:null;
+ if(!items.length||sum<=0)return{cb:base,ct:T??base,stock:[]};
+ const ratio=base/sum,sumT=items.reduce((a,i)=>a+(+i.total||0)*ratio*(1+stkIvr(i)/100),0),rt=T&&sumT>0?T/sumT:1;
+ let cb=0,ct=0;const stock=[];
  for(const i of items){
-  const f=stkFrac(i),val=(+i.total||0)*ratio;cb+=val*f;
+  const f=stkFrac(i),val=(+i.total||0)*ratio,ivr=stkIvr(i);cb+=val*f;ct+=val*f*(1+ivr/100)*rt;
   if(f<1&&val>0.004){const t=stkTotal(i)||i.qty||1,m=stkEhMetro(i)&&i.m>0;
-   stock.push({name:i.name,unit:m?'m':(i.unit||'un'),cat:i.cat,qty:stkR(t*(1-f)),qty0:stkR(t*(1-f)),cu:val/t})}
+   stock.push({name:i.name,unit:m?'m':(i.unit||'un'),cat:i.cat,qty:stkR(t*(1-f)),qty0:stkR(t*(1-f)),cu:val/t,ivr:Math.round(((1+ivr/100)*rt-1)*10000)/100})}
  }
- return{cb:Math.round(cb*100)/100,stock};
+ return{cb:Math.round(cb*100)/100,ct:Math.round(ct*100)/100,stock};
 }
-const stkVal=d=>{const b=num(d.base),r=stkSplit(d,b);return{cb:r.cb,st:b-r.cb}};
+const stkVal=d=>{if(d.dup)return stkDupVal(d);const b=num(d.base),r=stkSplit(d,b,num(d.total));return{cb:r.cb,ct:r.ct,st:b-r.cb}};
 // Quadro de artigos na folha «Confirmar fatura».
 function stkInvRows(d){
+ if(d.dup)return stkDupNota(d)+stkDupRows(d);
  if(!d.items.length)return '<div class="grp"><div class="empty">Nenhum artigo lido. O total da fatura conta todo para a obra.</div></div>';
  const v=stkVal(d);
  return `<p class="note" style="margin:-4px 6px 10px">Marque o que foi gasto nesta obra. No tubo e no cabo indique os metros gastos. O que não for gasto fica em stock para usar noutra obra.</p><div class="grp">${d.items.map((i,n)=>{
@@ -51,12 +56,20 @@ function stkInvRows(d){
   <select data-i="${n}" style="width:100%;margin-top:6px;border:0;background:var(--chip);border-radius:9px;padding:8px">${opt(CATS.map(c=>[c,c]),i.cat)}</select></div>`}).join('')}</div>
  <div class="grp" id="stk-sum">${stkSumHtml(v)}</div>`;
 }
-const stkSumHtml=v=>kv('Custo para esta obra s/ IVA',eur(v.cb),'tot')+kv('Fica em stock s/ IVA',eur(Math.max(0,v.st)));
+// Linhas da fatura repetida: o que ainda há em stock de cada artigo.
+function stkDupRows(d){
+ const v=(S.inv||[]).find(x=>x.id===d.dup);
+ return `<div class="grp">${d.items.map((i,n)=>{const on=i.on!==false,L=v?stkDoItem(v,i):[],disp=v?stkDispItem(v,i):0,u=L[0]?.unit||(stkEhMetro(i)?'m':i.unit);
+  return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} ${disp>0?'':'disabled'} aria-label="Gasto nesta obra"></label><div class="rt"><b>${esc(i.name)}</b><span>${disp>0?`Em stock desta fatura: ${stkN(disp)} ${esc(u)} · ${eur(L[0].cu)}/${esc(u)} s/ IVA`:'Já não há em stock (gasto noutra obra)'}</span></div>
+  ${on?`<label class="q-field" style="width:100%;margin-top:6px"><span>${u==='m'?'Metros gastos nesta obra':'Quantidade gasta nesta obra'}</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}"></label>`:''}</div>`}).join('')}</div>
+ <div class="grp" id="stk-sum">${stkSumHtml(stkVal(d))}</div>`;
+}
+const stkSumHtml=v=>kv('Custo para esta obra s/ IVA',eur(v.cb),'tot')+kv('Custo para esta obra c/ IVA',eur(v.ct))+(v.dup?(v.falta?`<div class="row"><div class="rt"><span class="neg">${esc(v.falta)}</span></div></div>`:''):kv('Fica em stock s/ IVA',eur(Math.max(0,v.st))));
 function stkSumRefresh(){const e=document.querySelector('#stk-sum');if(e&&D?.kind==='inv')e.innerHTML=stkSumHtml(stkVal(D))}
 // Guardar: custo da obra na tx e sobras no stock (S.stock), ligadas à fatura.
 function stkGuardar(d,tx,iid){
- const r=stkSplit(d,tx.base);
- if(Math.abs(r.cb-tx.base)>0.004)tx.cb=r.cb;
+ const r=stkSplit(d,tx.base,tx.total);
+ if(Math.abs(r.cb-tx.base)>0.004){tx.cb=r.cb;tx.ct=r.ct}
  S.stock=S.stock||[];
  for(const s of r.stock)S.stock.push({id:uid(),inv:iid,from:d.obra,store:tx.desc,date:d.date,...s});
 }
@@ -65,6 +78,13 @@ function stkApagarFatura(iids){const set=new Set(iids);S.stock=(S.stock||[]).fil
 // Ao apagar uma obra, o material do stock que ela usou volta ao stock.
 function stkDevolverObra(o){for(const u of o?.stk||[]){const s=(S.stock||[]).find(x=>x.id===u.sid);if(s)s.qty=stkR(s.qty+u.qty)}}
 const stkCusto=o=>(o.stk||[]).reduce((a,u)=>a+u.qty*u.cu,0);
+// Mesmo material com IVA (o que a obra pagou por ele). Stock antigo sem taxa usa a taxa da fatura de origem.
+function stkTaxa(u){
+ if(u&&u.ivr!=null&&u.ivr!==''&&Number.isFinite(+u.ivr))return +u.ivr;
+ const s=(S.stock||[]).find(x=>x.id===u?.sid)||u||{},v=(S.inv||[]).find(x=>x.id===s.inv),t=v&&(S.tx||[]).find(x=>x.id===v.tx);
+ return t&&t.base>0?(t.total/t.base-1)*100:(S.vat??23);
+}
+const stkCustoT=o=>(o.stk||[]).reduce((a,u)=>a+u.qty*u.cu*(1+stkTaxa(u)/100),0);
 const stkDisp=()=>(S.stock||[]).filter(s=>s.qty>0.0005);
 const stkLinha=s=>`${stkN(s.qty)} ${esc(s.unit)} · ${eur(s.cu)}/${esc(s.unit)} s/ IVA`;
 // Obra → Material: o que veio do stock e botão para usar mais.
@@ -92,7 +112,7 @@ document.addEventListener('click',ev=>{
   for(const [sid,v] of Object.entries(D.q)){const q=stkNum(v);if(!q)continue;const s=(S.stock||[]).find(x=>x.id===sid);if(!s)continue;
    if(q<0||q>s.qty+0.0005){alert(`«${s.name}»: só há ${stkN(s.qty)} ${s.unit} em stock.`);return}add.push([s,q])}
   if(!add.length){alert('Indique a quantidade gasta de pelo menos um artigo.');return}
-  for(const [s,q] of add){s.qty=stkR(s.qty-q);o.stk=[...(o.stk||[]),{id:uid(),sid:s.id,name:s.name,unit:s.unit,cat:s.cat,qty:q,cu:s.cu,date:hoje}]}
+  for(const [s,q] of add){s.qty=stkR(s.qty-q);o.stk=[...(o.stk||[]),{id:uid(),sid:s.id,name:s.name,unit:s.unit,cat:s.cat,qty:q,cu:s.cu,ivr:stkTaxa(s),date:hoje}]}
   save();D=null;sheet();render();return;
  }
  if(a==='devolver'){const o=S.obras.find(x=>x.id===b.dataset.o),u=(o?.stk||[]).find(x=>x.id===b.dataset.id);if(!u||!confirm(`Devolver ${stkN(u.qty)} ${u.unit} de «${u.name}» ao stock?`))return;
@@ -111,6 +131,49 @@ document.addEventListener('change',ev=>{
  const t=ev.target;if(t.dataset?.stkOn===undefined||D?.kind!=='inv')return;
  D.items[+t.dataset.stkOn].on=t.checked;sheet();
 });
+
+// ---------- A mesma fatura noutra obra ----------
+// Uma fatura (mesmo NIF ou fornecedor e mesmo n.º) só se grava uma vez. Se voltar a ser anexada noutra obra, não conta de
+// novo: o material marcado sai do stock que essa fatura deixou e entra na obra pelo custo da fatura original.
+const stkNumFat=s=>norm(String(s||'')).replace(/[^a-z0-9]/g,'');
+const stkNifDe=s=>String(s||'').replace(/\D/g,'');
+function stkDupDe(d){
+ const n=stkNumFat(d.number);if(!n||d.manual)return null;const nif=stkNifDe(d.nif),st=norm(String(d.store||'')).trim();
+ return (S.inv||[]).find(v=>v.id!==d.iid&&stkNumFat(v.number)===n&&(nif?stkNifDe(v.nif)===nif:!!st&&norm(String(v.store||'')).trim()===st))||null;
+}
+const stkNomeK=s=>norm(String(s||'')).replace(/[^a-z0-9]+/g,' ').trim();
+// Stock que a fatura original deixou para esta linha (pelo nome do artigo).
+const stkDoItem=(v,i)=>(S.stock||[]).filter(s=>s.inv===v.id&&stkNomeK(s.name)===stkNomeK(i.name));
+const stkDispItem=(v,i)=>stkDoItem(v,i).reduce((a,s)=>a+Math.max(0,s.qty),0);
+// Quantidade gasta na unidade do stock (metros no tubo/cabo, unidades no resto).
+const stkQtdUso=(i,s)=>{const u=stkNum(i.use);if(u!=null)return u;return s?.unit==='m'?stkTotal(i):i.qty};
+function stkDupVal(d){
+ const v=(S.inv||[]).find(x=>x.id===d.dup);let cb=0,ct=0,falta='';
+ if(v)for(const i of d.items){if(i.on===false)continue;const L=stkDoItem(v,i),disp=stkDispItem(v,i),q=stkQtdUso(i,L[0]);if(!(q>0))continue;
+  if(q>disp+0.0005&&!falta)falta=disp>0?`«${i.name}»: só há ${stkN(disp)} ${L[0]?.unit||''} em stock desta fatura.`:`«${i.name}»: já não há em stock desta fatura (foi todo gasto).`;
+  const s=L[0];if(s){const x=Math.min(q,disp)*s.cu;cb+=x;ct+=x*(1+stkTaxa(s)/100)}}
+ return{cb:Math.round(cb*100)/100,ct:Math.round(ct*100)/100,st:0,dup:true,falta};
+}
+// Prepara a folha quando a fatura já existe: nada marcado, para escolher só o gasto nesta obra.
+function stkDupPrep(d){
+ const v=stkDupDe(d);d.dup=v?v.id:null;if(!v)return;
+ for(const i of d.items){i.on=false;const disp=stkDispItem(v,i);i.use=disp>0?disp:0}
+}
+function stkDupNota(d){
+ const v=(S.inv||[]).find(x=>x.id===d.dup);if(!v)return '';const o=S.obras.find(x=>x.id===v.obra);
+ return `<div class="grp"><div class="row"><div class="rt"><b>Esta fatura já está gravada${o?' na obra '+esc(o.name):''}</b><span>Não volta a contar. Marque só o material gasto nesta obra: sai do stock que esta fatura deixou, ao preço da fatura.</span></div></div></div>`;
+}
+// Guarda na obra o material escolhido de uma fatura repetida. Devolve false se faltar stock ou nada estiver marcado.
+function stkUsarDup(d){
+ const v=(S.inv||[]).find(x=>x.id===d.dup),o=S.obras.find(x=>x.id===d.obra);if(!v||!o)return false;
+ const r=stkDupVal(d);if(r.falta){alert(r.falta);return false}
+ const hoje=new Date().toISOString().slice(0,10),add=[];
+ for(const i of d.items){if(i.on===false)continue;let q=stkQtdUso(i,stkDoItem(v,i)[0]);if(!(q>0))continue;
+  for(const s of stkDoItem(v,i)){if(q<=0.0005)break;const t=Math.min(q,s.qty);if(t<=0)continue;add.push([s,t]);q-=t}}
+ if(!add.length){alert('Marque o material desta fatura que gastou nesta obra.');return false}
+ for(const [s,q] of add){s.qty=stkR(s.qty-q);o.stk=[...(o.stk||[]),{id:uid(),sid:s.id,name:s.name,unit:s.unit,cat:s.cat,qty:stkR(q),cu:s.cu,ivr:stkTaxa(s),date:hoje,fat:v.number||''}]}
+ return true;
+}
 
 // ---------- Fatura à mão: artigos escritos pelo utilizador (quantidade ou metros, preço s/ IVA e IVA) ----------
 const stkManItem=()=>({man:true,name:'',cat:'Outros / consumíveis',qty:1,unit:'un',unit_price:0,vat:S.vat||23,total:0,on:true,use:1});

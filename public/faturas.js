@@ -40,3 +40,26 @@ document.addEventListener('click',e=>{
  else if(a==='sheet'&&D?.kind==='inv'){D.pago=+b.dataset.id;sheet()}
 });
 document.addEventListener('input',e=>{if(e.target.id!=='fat-q')return;FAT.q=e.target.value;const r=document.querySelector('#fat-res');if(r)r.innerHTML=fatRes()});
+
+// Ao abrir a app: faturas ainda sem estado de pagamento (as gravadas antes desta opção) → janela para escolher.
+const fatPendentes=()=>(S.inv||[]).filter(v=>v.pago!==0&&v.pago!==1&&v.pago!==true).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+function fatPerguntar(){
+ if(FAT.adiado||D||(typeof SESS==='function'&&!SESS())||!fatPendentes().length)return;
+ D={kind:'fatpend'};sheet();
+}
+function fatPendSheet(){
+ const L=fatPendentes();
+ return `<div class="grab"></div><h3>Faturas por confirmar (${L.length})</h3><p class="note">Estas faturas foram gravadas antes de a app perguntar o pagamento. Indique se já pagou ao fornecedor.</p>
+ <div class="grp">${L.map(v=>{const t=fatTx(v),o=S.obras.find(x=>x.id===v.obra);return `<div class="row kv" style="flex-wrap:wrap"><div class="rt"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name].filter(Boolean).map(esc).join(' · ')}</span></div><div class="rr"><b>${eur(t.total||0)}</b></div>
+  <div class="seg" style="width:100%;margin-top:6px"><button type="button" data-fat="pend" data-id="${esc(v.id)}" data-v="1">Já paga</button><button type="button" data-fat="pend" data-id="${esc(v.id)}" data-v="0">Não paga</button></div></div>`}).join('')}</div>
+ <button class="btn alt" data-fat="pend-todas">Marcar todas como pagas</button><button class="btn alt" data-fat="adiar">Mais tarde</button>`;
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-fat]');if(!b||D?.kind!=='fatpend')return;
+ const a=b.dataset.fat;
+ if(a==='pend'){const v=(S.inv||[]).find(x=>x.id===b.dataset.id);if(v)v.pago=+b.dataset.v}
+ else if(a==='pend-todas'){for(const v of fatPendentes())v.pago=1}
+ else if(a==='adiar'){FAT.adiado=true;D=null;sheet();return}
+ else return;
+ save();if(!fatPendentes().length)D=null;sheet();render();
+},true);

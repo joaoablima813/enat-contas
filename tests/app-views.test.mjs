@@ -532,4 +532,9 @@ test('Faturas tab: every supplier invoice with search and paid / unpaid, chosen 
  run("D={kind:'inv',obra:'o1',store:'X',number:'1',date:'2026-12-01',items:[],base:10,total:12.3};sheet()");
  assert.match(run("document.querySelector('#sheet')?.innerHTML||fatPagoEscolha(D)"),/Já paga[\s\S]*Não paga/);
  assert.match(run("invoiceDetails(S.inv[0])"),/Paga a/);
+ // ao abrir a app: janela com as faturas sem estado
+ run("try{localStorage.setItem('enat-sess','x')}catch(e){}try{sessionStorage.setItem('enat-sess','x')}catch(e){}");
+ run("D=null;S.inv.push({id:'f3',tx:'tq1',obra:'o1',store:'Velha',number:'9',date:'2026-10-01',items:[]});fatPerguntar()");
+ assert.equal(run('D.kind'),'fatpend');assert.match(run('fatPendSheet()'),/Velha[\s\S]*Já paga[\s\S]*Não paga/);
+ run("S.inv.find(v=>v.id==='f3').pago=0");assert.equal(run('fatPendentes().length'),0);
 });

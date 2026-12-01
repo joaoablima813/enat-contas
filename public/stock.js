@@ -175,6 +175,18 @@ function stkUsarDup(d){
  return true;
 }
 
+// Faturas gravadas noutra obra de onde esta obra tirou material: aparecem nas faturas desta obra com a parte gasta.
+function stkFatObra(o){
+ const m=new Map();
+ for(const u of o.stk||[]){const st=(S.stock||[]).find(x=>x.id===u.sid),v=st&&(S.inv||[]).find(x=>x.id===st.inv);if(!v||v.obra===o.id)continue;
+  const g=m.get(v.id)||{v,cb:0,ct:0,n:0};const x=u.qty*u.cu;g.cb+=x;g.ct+=x*(1+stkTaxa(u)/100);g.n++;m.set(v.id,g)}
+ return [...m.values()].sort((a,b)=>String(b.v.date||'').localeCompare(String(a.v.date||'')));
+}
+function stkFatObraRow(g){
+ const v=g.v,t=(S.tx||[]).find(x=>x.id===v.tx)||{},o=S.obras.find(x=>x.id===v.obra);
+ return `<button class="row invoice-row" data-a="invoice" data-id="${esc(v.id)}"><div class="av">${ic('fatura')}</div><div class="rt"><b>${esc(v.store)}</b><span>${[v.number,fd(v.date),v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span><span>${g.n} artigo${g.n===1?'':'s'} desta fatura${o?' · gravada na obra '+esc(o.name):''}</span></div><div class="rr"><b>${eur(g.ct)}</b><span>Gasto nesta obra · fatura ${eur(t.total||0)} ›</span></div></button>`;
+}
+
 // ---------- Alterar o material gasto de uma fatura já gravada ----------
 // Mostra, em cada artigo da fatura, quanto ficou na obra da fatura, quanto foi para outras obras e quanto está em stock.
 function stkOutras(v,i){

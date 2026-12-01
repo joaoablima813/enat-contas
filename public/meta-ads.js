@@ -1,4 +1,4 @@
-/* Ecrã «Meta Ads» (Facebook/Instagram): gasto, leads e custo por lead de cada campanha, lidos da Meta de 2 em 2 horas
+/* Ecrã «Meta Ads» (Facebook/Instagram): gasto, leads e custo por lead de cada campanha, lidos da Meta uma vez por dia
    (com o token) ou do relatório exportado do Gestor de Anúncios (botão «Importar relatório da Meta»).
    Períodos semana / mês / 3 meses / ano; tocar numa campanha mostra os gráficos só dessa campanha. Usa os gráficos do ecrã Google Ads. */
 const MA={n:30,camp:'',data:{},loading:{},err:'',sync:false,imp:false,ok:''};
@@ -73,7 +73,7 @@ function vMetaAds(){
  const camps=d.campanhas||[];
  const rel=d.fonte==='relatorio';
  return head+(rel?`<p class="sub" style="margin:-6px 4px 12px">Relatório importado em ${esc(gaQuando(d.atualizadoEm))}${d.relatorio?` · dias ${esc(fd(d.relatorio.de))} a ${esc(fd(d.relatorio.ate))}`:''}</p>`
-  :`<p class="sub" style="margin:-6px 4px 12px">Atualizado em ${esc(gaQuando(d.atualizadoEm))} · sincroniza sozinho de 2 em 2 horas · <a href="#" data-ma="sync">${MA.sync?'a sincronizar…':'atualizar agora'}</a></p>`)+
+  :`<p class="sub" style="margin:-6px 4px 12px">Atualizado em ${esc(gaQuando(d.atualizadoEm))} · sincroniza sozinho todos os dias às 7h · <a href="#" data-ma="sync">${MA.sync?'a sincronizar…':'atualizar agora'}</a></p>`)+
  (MA.err?`<p class="sub neg" style="margin:0 4px 10px">${esc(MA.err)}</p>`:'')+(MA.ok?`<p class="sub pos" style="margin:0 4px 10px">${esc(MA.ok)}</p>`:'')+seg+
  `<div class="dash-ks ga-ks">
   ${card(sel?'Gasto · '+esc(sel.nome):'Gasto do período',eur(r.custo||0),gaNum(r.impressoes)+' impressões')}

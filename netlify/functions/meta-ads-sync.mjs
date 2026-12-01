@@ -7,4 +7,4 @@ export default async () => {
   catch (e) { console.error('meta-ads falhou', e?.message || e); }
 };
 
-export const config = { schedule: '13 7-23/2 * * *' };
+export const config = { schedule: '13 7 * * *' };

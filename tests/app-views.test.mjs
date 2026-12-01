@@ -492,7 +492,7 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
   lineItem({name:'Modulo Longi 540W',qty:22,unit:'un',unit_price:87.75,total_no_vat:1930.5,vat:23,cat:'Equipamentos'}),
   lineItem({name:'Inversor Goodwe 3,6kW',qty:1,unit:'un',unit_price:822.25,total_no_vat:822.25,vat:23,cat:'Equipamentos'})])};stkDupPrep(D)`);
  assert.equal(run('D.dup'),'iv1');assert.equal(run('D.items[0].on'),false,'nothing ticked');
- const h=run('stkInvRows(D)');assert.match(h,/já está gravada na obra/);assert.match(h,/Em stock desta fatura: 14 un/);assert.match(h,/Já não há em stock/);
+ const h=run('stkInvRows(D)');assert.match(h,/já está gravada/);assert.doesNotMatch(h,/na obra/);assert.match(h,/Disponível: 14 un/);assert.match(h,/Já não há disponível/);
  run("D.items[0].on=true;D.items[0].use=6");
  assert.equal(JSON.parse(run('JSON.stringify(stkVal(D))')).cb,526.5);
  const nTx=run("S.tx.length"),nInv=run("S.inv.length");
@@ -501,13 +501,15 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),8);
  const c2=JSON.parse(run("JSON.stringify(calc(S.obras[1]))"));
  assert.equal(Math.round(c2.fb*100)/100,526.5);
- const fl=run("V.obra='o2';V.seg='faturas';vObra()");assert.match(fl,/ERGES[\s\S]*1 artigo desta fatura[\s\S]*gravada na obra[\s\S]*647,6/);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
+ const fl=run("V.obra='o2';V.seg='faturas';vObra()");assert.match(fl,/ERGES[\s\S]*647,6[\s\S]*Material gasto nesta obra/);assert.doesNotMatch(fl,/gravada|3385,88/);
+ const dt=run("stkFatDetalheObra(S.inv[0],'o2')");assert.match(dt,/Modulo Longi[\s\S]*6 un/);assert.doesNotMatch(dt,/Inversor|Alterar/);
+ const d1=run("stkFatDetalheObra(S.inv[0],'o1')");assert.match(d1,/Modulo Longi[\s\S]*8 un[\s\S]*Inversor/);assert.match(d1,/1874,83/);assert.match(d1,/Alterar material gasto/);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
  // pedir mais do que há em stock é recusado
  run("D.items[0].use=9");assert.match(JSON.parse(run('JSON.stringify(stkVal(D))')).falta,/só há 8/);
  // a fatura na lista da obra mostra só a parte gasta; os detalhes mostram onde está cada artigo e deixam alterar
- assert.match(run("invRow(S.inv[0])"),/1874,83[\s\S]*Gasto nesta obra/);
- const det=run("invoiceDetails(S.inv[0])");assert.match(det,/8 de 22/);assert.match(det,/6 na obra/);assert.match(det,/Alterar material gasto/);
- run("D=stkEditNova('iv1')");assert.match(run('stkEditSheet(D)'),/Já usado noutras obras/);
+ assert.match(run("invRow(S.inv[0],'o1')"),/1874,83[\s\S]*Material gasto nesta obra/);
+ assert.doesNotMatch(run("invoiceDetails(S.inv[0])"),/na obra/);
+ run("D=stkEditNova('iv1')");assert.doesNotMatch(run('stkEditSheet(D)'),/noutras obras/);
  run("D.items[0].use=20");assert.equal(run('stkEditar(D)'),false,'cannot use more than what is left after the other obra');
  run("D.items[0].use=10");assert.equal(run('stkEditar(D)'),true);
  assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),6,'22 - 10 here - 6 in the other obra');

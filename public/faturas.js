@@ -13,7 +13,7 @@ function fatLista(){
 }
 function fatLinha(v){
  const t=fatTx(v),o=S.obras.find(x=>x.id===v.obra),p=fatPaga(v);
- return `<div class="row kv" style="flex-wrap:wrap"><button type="button" class="rt" data-a="invoice" data-id="${esc(v.id)}" style="text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;flex:1;min-width:0"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name,...fatOutrasObras(v),v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span></button>
+ return `<div class="row kv" style="flex-wrap:wrap"><button type="button" class="rt" data-a="invoice" data-id="${esc(v.id)}" style="text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;flex:1;min-width:0"><b>${esc(v.store||'Fornecedor')}${v.number?' · '+esc(v.number):''}</b><span>${[fd(v.date),o&&o.name,v.nif&&'NIF '+v.nif].filter(Boolean).map(esc).join(' · ')}</span></button>
   <div class="rr"><b>${eur(t.total||0)}</b><span class="${p?'pos':'neg'}">${p?'Paga'+(v.pagoEm?' a '+esc(fd(v.pagoEm)):''):'Por pagar'}</span></div>
   <button type="button" class="link${p?'':' pos'}" data-fat="pagar" data-id="${esc(v.id)}" style="width:100%;text-align:left;padding:6px 0 0">${p?'Marcar como não paga':'Marcar como paga'}</button></div>`;
 }

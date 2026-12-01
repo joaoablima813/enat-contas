@@ -102,7 +102,7 @@ nav button.on{color:var(--blue)}
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261201"></script>
 <script src="/equipamentos.js?v=20261218"></script>
-<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261130c"></script>
+<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261201"></script>
 <script src="/dashboard.js?v=20261216"></script>
 <script src="/pedido-perguntas.js?v=20261130"></script>
 <script src="/pedido.js?v=20270104"></script>
@@ -211,15 +211,23 @@ window.addEventListener('popstate',e=>{
 });
 
 /* ---------- cálculos ---------- */
+// Faturas com material repartido: a obra só conta a parte gasta nela (cb s/ IVA, ct c/ IVA) e o material do stock
+// que usou; custos, caixa e IVA da obra seguem essa parte. Os totais da empresa (sumC) contam as faturas inteiras.
+const fatCt=x=>x.cb==null?x.total:x.ct??(x.base>0?x.cb*x.total/x.base:x.cb);
 function calc(o){
- const t=S.tx.filter(x=>x.obra===o.id),s=(ty,k)=>t.filter(x=>x.type===ty).reduce((a,x)=>a+x[k],0);
+ const t=S.tx.filter(x=>x.obra===o.id),s=(ty,k)=>t.filter(x=>x.type===ty).reduce((a,x)=>a+x[k],0),fat=t.filter(x=>x.type==='fatura');
  const base=o.valor/(1+S.vat/100),ivaLiq=o.valor-base;
- const fb=t.filter(x=>x.type==='fatura').reduce((a,x)=>a+(x.cb??x.base),0)+(typeof stkCusto==='function'?stkCusto(o):0),fi=s('fatura','iva')+s('mao_obra','iva'),ft=s('fatura','total'),de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
+ const sb=typeof stkCusto==='function'?stkCusto(o):0,sT=typeof stkCustoT==='function'?stkCustoT(o):sb;
+ const fbF=fat.reduce((a,x)=>a+(x.cb??x.base),0),ftF=fat.reduce((a,x)=>a+fatCt(x),0);
+ const fb=fbF+sb,ft=ftF+sT,de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
+ const fi=ft-fb+mi,fiFull=s('fatura','iva')+mi,ftFull=s('fatura','total');
  const custo=fb+de+mo,lucro=base-custo,pago=ft+de+mt;
- return{o,t,base,ivaLiq,fb,fi,ft,de,mo,mt,mi,rec,custo,lucro,pago,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
+ return{o,t,base,ivaLiq,fb,fi,ft,ftFull,fiFull,de,mo,mt,mi,rec,custo,lucro,pago,pagoFull:ftFull+de+mt,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
 }
 const all=()=>S.obras.map(calc);
-const sumC=a=>a.reduce((r,c)=>{for(const k of['base','ivaLiq','fb','fi','de','mo','mt','mi','rec','custo','lucro','pago','ivaEst','caixa','porRec'])r[k]=(r[k]||0)+c[k];r.valor=(r.valor||0)+c.o.valor;return r},{});
+// Empresa: IVA e pagamentos das faturas inteiras (o material que ficou em stock também foi pago e deduz IVA).
+const sumC=a=>{const r=a.reduce((r,c)=>{for(const k of['base','ivaLiq','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec'])r[k]=(r[k]||0)+c[k];r.valor=(r.valor||0)+c.o.valor;return r},{});
+ r.fiObras=r.fi||0;r.fi=r.fiFull||0;r.pago=r.pagoFull||0;r.ivaEst=(r.ivaLiq||0)-r.fi;r.caixa=(r.rec||0)-r.pago;return r};
 const withBase=x=>{if(x.fx)return x;const r=x.type==='mao_obra'?(x.billing==='faturado'?23:0):x.type==='fatura'?x.rate:0;x.rate=r;x.base=x.total/(1+r/100);x.iva=x.total-x.base;return x};
 S.tx.forEach(withBase);
 let LAST=EnatSync.snap(S);
@@ -290,7 +298,7 @@ function vIva(){
  const a=all(),c=sumC(a);
  return`<h1>IVA</h1><div class="grp">${kv('IVA cobrado aos clientes',eur(c.ivaLiq))}${kv('IVA suportado nas faturas',eur(-c.fi))}${kv(c.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(c.ivaEst),'tot')}</div>
  <p class="note">Taxa aplicada aos valores das obras: ${S.vat}%. Mão de obra faturada inclui IVA a 23%, deduzido no acerto. Despesas e mão de obra não faturadas não deduzem IVA.</p>
- <h2>Por obra</h2><div class="grp">${a.map(x=>`<div class="row" data-a="open" data-id="${x.o.id}" data-s="iva"><div class="av">${x.o.name[0]}</div><div class="rt"><b>${x.o.name}</b><span>Cobrado ${eur(x.ivaLiq)} · deduzido ${eur(x.fi)}</span></div><div class="rr"><b>${eur(x.ivaEst)}</b><span>${x.ivaEst>=0?'a entregar':'crédito'}</span></div></div>`).join('')||'<div class="empty">Sem obras.</div>'}</div>`;
+ <h2>Por obra</h2><div class="grp">${a.map(x=>`<div class="row" data-a="open" data-id="${x.o.id}" data-s="iva"><div class="av">${x.o.name[0]}</div><div class="rt"><b>${x.o.name}</b><span>Cobrado ${eur(x.ivaLiq)} · deduzido ${eur(x.fi)}</span></div><div class="rr"><b>${eur(x.ivaEst)}</b><span>${x.ivaEst>=0?'a entregar':'crédito'}</span></div></div>`).join('')||'<div class="empty">Sem obras.</div>'}${Math.abs(c.fi-c.fiObras)>0.005?kv('IVA do material em stock (já deduzido)',eur(c.fi-c.fiObras)):''}</div>`;
 }
 // Plano de pagamentos da obra: cada prestação mostra se está paga, pendente ou em atraso.
 function planHtml(c){
@@ -311,7 +319,7 @@ function vObra(){
  ${o.previsto?`<h2>Orçamentado vs real</h2><div class="grp">${[['Materiais e despesas',c.fb+c.de,o.previsto.mat],['Mão de obra',c.mo,o.previsto.mo],['Total de custos',c.custo,o.previsto.mat+o.previsto.mo]].map(([l,r,p],i)=>`<div class="row kv${i===2?' tot':''}"><div class="rt">${l}</div><div class="rr"><b class="${r>p+.005?'neg':''}">${eur(r)}</b><span>previsto ${eur(p)}${p?' · '+pc(r/p*100):''}</span></div></div>`).join('')}</div><p class="note">${c.custo>o.previsto.mat+o.previsto.mo?'Os custos reais já passam o orçamentado em '+eur(c.custo-o.previsto.mat-o.previsto.mo)+'. A margem prevista está a diminuir.':'Ainda há '+eur(o.previsto.mat+o.previsto.mo-c.custo)+' até chegar ao custo orçamentado.'}</p>`:''}
  ${typeof tocSection==='function'?tocSection(o):''}
  ${o.orc?`<button class="btn alt" data-a="openquote" data-id="${esc(o.orc)}">Ver o orçamento de origem</button>`:''}<button class="link" data-a="editobra" data-id="${o.id}">Editar obra</button>`;
- else if(V.seg==='faturas')body=`<h2>Faturas desta obra</h2><div class="grp">${c.t.filter(x=>x.type==='fatura').length?srt(c.t.filter(x=>x.type==='fatura')).map(x=>invOf(x.id)?invRow(invOf(x.id)):txRow(x)).join(''):'<div class="empty">Ainda sem faturas nesta obra. Adicione a primeira por foto, PDF ou à mão.</div>'}${kv('Total de faturas c/ IVA',eur(c.ft),'tot')}</div><button class="btn" data-a="gasto" data-o="${o.id}">${ic('cam')}Anexar gasto ou fatura</button>`;
+ else if(V.seg==='faturas')body=`<h2>Faturas desta obra</h2><div class="grp">${c.t.filter(x=>x.type==='fatura').length?srt(c.t.filter(x=>x.type==='fatura')).map(x=>invOf(x.id)?invRow(invOf(x.id)):txRow(x)).join(''):'<div class="empty">Ainda sem faturas nesta obra. Adicione a primeira por foto, PDF ou à mão.</div>'}${Math.abs(c.ftFull-c.ft)>0.005?kv('Total das faturas c/ IVA',eur(c.ftFull))+kv('Parte desta obra c/ IVA',eur(c.ft),'tot'):kv('Total de faturas c/ IVA',eur(c.ft),'tot')}</div><button class="btn" data-a="gasto" data-o="${o.id}">${ic('cam')}Anexar gasto ou fatura</button>`;
  else if(V.seg==='recebimentos')body=`<h2>Recebimentos desta obra</h2><div class="grp">${c.t.some(x=>x.type==='recebimento')?srt(c.t.filter(x=>x.type==='recebimento')).map(x=>txRow(x)).join(''):'<div class="empty">Ainda sem recebimentos nesta obra.</div>'}${kv('Total recebido',eur(c.rec),'tot')}${kv('Por receber',eur(c.porRec))}</div><button class="btn" data-a="newtx" data-t="recebimento" data-o="${o.id}">Adicionar recebimento</button>${planHtml(c)}`;
  else if(V.seg==='mao_obra')body=`<h2>Mão de obra por tópico</h2><div class="grp">${c.t.some(x=>x.type==='mao_obra')?srt(c.t.filter(x=>x.type==='mao_obra')).map(x=>txRow(x)).join(''):'<div class="empty">Adicione a mão de obra de cada tópico desta obra.</div>'}${kv('Custo de mão de obra s/ IVA',eur(c.mo))}${kv('IVA da mão de obra',eur(c.mi))}${kv('Total pago de mão de obra',eur(c.mt),'tot')}</div><button class="btn" data-a="newtx" data-t="mao_obra" data-o="${o.id}">Adicionar mão de obra</button>`;
  else if(V.seg==='fotos'&&typeof pfSection==='function')body=pfSection(o);
@@ -555,7 +563,7 @@ $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
  try{const r=await lerFatura(f);if(D!==loading)return;
   const items=stkPrep((r.items||[]).map(lineItem));
   const b=+r.totalNoVat||items.reduce((a,i)=>a+i.total,0),t=+r.total||items.reduce((a,i)=>a+i.total*(1+i.vat/100),0);
-  D={kind:'inv',obra,store:r.store||'',nif:r.nif||'',date:r.date||new Date().toISOString().slice(0,10),number:r.number||'',items,base:b,total:t,blob:LB,mime:LM};sheet();
+  D={kind:'inv',obra,store:r.store||'',nif:r.nif||'',date:r.date||new Date().toISOString().slice(0,10),number:r.number||'',items,base:b,total:t,blob:LB,mime:LM};stkDupPrep(D);sheet();
  }catch(err){if(D!==loading)return;D=null;sheet();alert('Não consegui ler a fatura: '+(err.message||err.code||'erro')+'.')}});
 
 /* ---------- folhas (formulários) ---------- */
@@ -687,6 +695,9 @@ document.addEventListener('click',async e=>{
   if(D.saving)return;
   if(D.manual&&!stkManOk(D))return;const bs=num(D.base),t=num(D.total);if(bs<=0||t<=0||t<bs){alert('Confirme os totais sem IVA e com IVA.');return}
   if(!S.obras.some(o=>o.id===D.obra)){alert('Escolha uma obra para esta fatura.');return}
+  // Fatura já gravada (mesmo NIF/fornecedor e n.º): não se grava outra vez; só o material marcado sai do stock dela.
+  {const dv=stkDupDe(D);if(dv&&D.dup!==dv.id){stkDupPrep(D);sheet();alert('Esta fatura já está gravada. Marque só o material gasto nesta obra e toque de novo em Guardar.');return}
+   if(dv){if(!stkUsarDup(D))return;save();D=null;sheet();render();return}}
   const d=D;d.saving=true;b.disabled=true;b.textContent=d.manual?'A guardar fatura…':'A guardar fatura e anexo…';
   try{
    const iid=d.iid||(d.iid=uid());

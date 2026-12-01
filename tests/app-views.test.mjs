@@ -433,7 +433,8 @@ test('invoice items: choose what was used in the obra (metres of tube/cable) and
  assert.equal(run('JSON.stringify(stkSplit(d,170).stock.map(s=>[s.unit,s.qty,s.cu]))'),JSON.stringify([['m',30,2],['m',100,0.5],['un',1,10]]));
  // guardar na obra: IVA continua a ser o da fatura inteira, o custo da obra só a parte gasta
  run("S.tx=S.tx.filter(x=>x.obra!=='o1'||x.type!=='fatura');const tx={id:'tf',obra:'o1',type:'fatura',total:209.1,base:170,iva:39.1,rate:23,fx:1,date:'2026-03-01'};S.tx.push(tx);stkGuardar(d,tx,'iv1')");
- assert.equal(run("calc(S.obras[0]).fb"),50);assert.equal(run("Math.round(calc(S.obras[0]).fi*100)/100"),39.1);
+ assert.equal(run("calc(S.obras[0]).fb"),50);assert.equal(run("Math.round(calc(S.obras[0]).fi*100)/100"),11.5,'obra: IVA only of the part used');
+ assert.ok(Math.abs(run("sumC(all()).fi")-run("S.tx.filter(x=>x.type==='fatura'||x.type==='mao_obra').reduce((a,x)=>a+x.iva,0)"))<0.01,'company IVA: whole invoices');
  assert.equal(run('stkDisp().length'),3);assert.match(run('stkGeral()'),/Tubo multicamada/);
  // usar 10 m de tubo noutra obra
  run("const s=S.stock.find(x=>x.unit==='m'&&x.cu===2);s.qty-=10;S.obras[1].stk=[{id:'u1',sid:s.id,name:s.name,unit:'m',qty:10,cu:2,date:'2026-03-02'}]");
@@ -466,4 +467,45 @@ test('manual invoice: items with quantity or metres and prices, split between ob
  run("globalThis.g={...D,store:'',number:'',nif:'',items:[{...stkManItem(),name:'',qty:3,unit_price:5}]}");assert.equal(run('stkManOk(g)'),true,'supplier, number and name are optional');assert.equal(run('g.store'),'Gasto à mão');assert.equal(run('g.items[0].name'),'Artigo 1');
  assert.equal(run('stkManOk(D)'),true);
  const r=run('stkSplit(D,120).stock');assert.equal(r.length,1);assert.equal(r[0].qty,30);assert.equal(r[0].cu,2);assert.equal(r[0].unit,'m');
+});
+
+test('invoice shared by obras: the obra pays only the items used (with and without IVA) and a repeated invoice is not saved twice',()=>{
+ const {run}=app(structuredClone(state));
+ run("S.tx=S.tx.filter(x=>x.type!=='fatura');S.inv=[];S.stock=[];S.obras.forEach(o=>o.stk=[])");
+ // 22 painéis a 87,75 + inversor; gastos 8 painéis e o inversor
+ run(`globalThis.d={kind:'inv',obra:'o1',store:'ERGES',nif:'507 718 275',number:'FT 2026/491',date:'2026-11-23',base:'2752.75',total:'3385.88',items:stkPrep([
+  lineItem({name:'Modulo Longi 540W',qty:22,unit:'un',unit_price:87.75,total_no_vat:1930.5,vat:23,cat:'Equipamentos'}),
+  lineItem({name:'Inversor Goodwe 3,6kW',qty:1,unit:'un',unit_price:822.25,total_no_vat:822.25,vat:23,cat:'Equipamentos'})])}`);
+ run("d.items[0].use=8");
+ const v=run('JSON.stringify(stkVal(d))');const j=JSON.parse(v);
+ assert.equal(j.cb,1524.25,'8 × 87,75 + 822,25');assert.equal(j.ct,1874.83,'same with 23% IVA');
+ assert.match(run('stkInvRows(d)'),/Custo para esta obra c\/ IVA/);
+ run("const tx={id:'tf1',obra:'o1',type:'fatura',desc:'ERGES',total:3385.88,base:2752.75,iva:633.13,rate:23,fx:1,date:'2026-11-23'};S.tx.push(tx);stkGuardar(d,tx,'iv1');S.inv.push({id:'iv1',tx:'tf1',obra:'o1',store:'ERGES',nif:'507718275',number:'FT 2026/491',date:'2026-11-23',items:d.items})");
+ const c=JSON.parse(run("JSON.stringify(calc(S.obras[0]))"));
+ assert.equal(Math.round(c.fb*100)/100,1524.25);assert.equal(Math.round(c.ft*100)/100,1874.83,'obra pays only its part');
+ assert.equal(Math.round(c.ftFull*100)/100,3385.88);
+ const rec=run("S.tx.filter(x=>x.obra==='o1'&&x.type==='recebimento').reduce((a,x)=>a+x.total,0)"),out=run("S.tx.filter(x=>x.obra==='o1'&&(x.type==='despesa'||x.type==='mao_obra')).reduce((a,x)=>a+x.total,0)");
+ assert.equal(Math.round(c.caixa*100)/100,Math.round((rec-out-1874.83)*100)/100,'cash: only the part used, with IVA');
+ assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),14);
+ // a mesma fatura lida de novo noutra obra (NIF escrito de outra forma): não grava outra fatura, tira 6 painéis do stock
+ run(`D={kind:'inv',obra:'o2',store:'ERGES',nif:'507718275',number:'FT2026/491',date:'2026-11-23',base:'2752.75',total:'3385.88',items:stkPrep([
+  lineItem({name:'Modulo Longi 540W',qty:22,unit:'un',unit_price:87.75,total_no_vat:1930.5,vat:23,cat:'Equipamentos'}),
+  lineItem({name:'Inversor Goodwe 3,6kW',qty:1,unit:'un',unit_price:822.25,total_no_vat:822.25,vat:23,cat:'Equipamentos'})])};stkDupPrep(D)`);
+ assert.equal(run('D.dup'),'iv1');assert.equal(run('D.items[0].on'),false,'nothing ticked');
+ const h=run('stkInvRows(D)');assert.match(h,/já está gravada na obra/);assert.match(h,/Em stock desta fatura: 14 un/);assert.match(h,/Já não há em stock/);
+ run("D.items[0].on=true;D.items[0].use=6");
+ assert.equal(JSON.parse(run('JSON.stringify(stkVal(D))')).cb,526.5);
+ const nTx=run("S.tx.length"),nInv=run("S.inv.length");
+ assert.equal(run('stkUsarDup(D)'),true);
+ assert.equal(run("S.tx.length"),nTx);assert.equal(run("S.inv.length"),nInv,'invoice saved only once');
+ assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),8);
+ const c2=JSON.parse(run("JSON.stringify(calc(S.obras[1]))"));
+ assert.equal(Math.round(c2.fb*100)/100,526.5);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
+ // pedir mais do que há em stock é recusado
+ run("D.items[0].use=9");assert.match(JSON.parse(run('JSON.stringify(stkVal(D))')).falta,/só há 8/);
+ // empresa: o IVA e o que foi pago continuam a ser a fatura inteira
+ assert.ok(Math.abs(run("sumC(all()).fi")-run("S.tx.filter(x=>x.type==='fatura'||x.type==='mao_obra').reduce((a,x)=>a+x.iva,0)"))<0.01);
+ // fatura com a linha já com IVA: o ratio leva aos totais confirmados
+ run(`globalThis.e={kind:'inv',obra:'o1',base:'100',total:'123',items:stkPrep([lineItem({name:'A',qty:10,unit:'un',unit_price:12.3,total_no_vat:123,vat:23,cat:'Outros / consumíveis'})])};e.items[0].use=4`);
+ const k=JSON.parse(run('JSON.stringify(stkVal(e))'));assert.equal(k.cb,40);assert.equal(k.ct,49.2);
 });

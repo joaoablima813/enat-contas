@@ -24,6 +24,7 @@ tubo de cobre, rolos e pares de cobre (frigorífico/ar condicionado) e acessóri
 tubos multicamada, PEX, PPR, PVC, ferro e respetivo isolamento são Tubagem;
 acessórios de canalização (latão, press, joelhos, tês, uniões, casquilhos, válvulas, vasos de expansão, grupos de segurança) e fixação (parafusos, buchas, abraçadeiras, suportes, fita) são Acessórios e fixação;
 o resto (colas, silicone, gás refrigerante, transporte, consumíveis) é Outros / consumíveis.
+IVA nas linhas: unit_price e total_no_vat são SEMPRE sem IVA. Se a fatura mostrar o preço ou o valor da linha já com IVA (ex.: coluna "Total c/ IVA" ou "PVP c/ IVA"), divide por (1 + vat/100). Confere que a soma dos total_no_vat dá o totalNoVat da fatura (tirando portes e arredondamentos).
 Não inventes valores; usa null se não existir.`;
 
 const json = (status, body) => new Response(body == null ? '' : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

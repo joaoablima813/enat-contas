@@ -503,6 +503,16 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  assert.equal(Math.round(c2.fb*100)/100,526.5);assert.ok(Math.abs(c2.ft-647.6)<0.01,'6 painéis c/ IVA na segunda obra');
  // pedir mais do que há em stock é recusado
  run("D.items[0].use=9");assert.match(JSON.parse(run('JSON.stringify(stkVal(D))')).falta,/só há 8/);
+ // a fatura na lista da obra mostra só a parte gasta; os detalhes mostram onde está cada artigo e deixam alterar
+ assert.match(run("invRow(S.inv[0])"),/1874,83[\s\S]*Gasto nesta obra/);
+ const det=run("invoiceDetails(S.inv[0])");assert.match(det,/8 de 22/);assert.match(det,/6 na obra/);assert.match(det,/Alterar material gasto/);
+ run("D=stkEditNova('iv1')");assert.match(run('stkEditSheet(D)'),/Já usado noutras obras/);
+ run("D.items[0].use=20");assert.equal(run('stkEditar(D)'),false,'cannot use more than what is left after the other obra');
+ run("D.items[0].use=10");assert.equal(run('stkEditar(D)'),true);
+ assert.equal(run("S.stock.find(s=>/Longi/.test(s.name)).qty"),6,'22 - 10 here - 6 in the other obra');
+ assert.equal(run("S.tx.find(x=>x.id==='tf1').cb"),1699.75);
+ run("D=stkEditNova('iv1');D.items[1].on=false");assert.equal(run('stkEditar(D)'),true);
+ assert.equal(run("S.stock.find(s=>/Inversor/.test(s.name)).qty"),1,'unticked item goes to stock');
  // empresa: o IVA e o que foi pago continuam a ser a fatura inteira
  assert.ok(Math.abs(run("sumC(all()).fi")-run("S.tx.filter(x=>x.type==='fatura'||x.type==='mao_obra').reduce((a,x)=>a+x.iva,0)"))<0.01);
  // fatura com a linha já com IVA: o ratio leva aos totais confirmados

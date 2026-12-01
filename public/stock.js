@@ -175,6 +175,51 @@ function stkUsarDup(d){
  return true;
 }
 
+// ---------- Alterar o material gasto de uma fatura já gravada ----------
+// Mostra, em cada artigo da fatura, quanto ficou na obra da fatura, quanto foi para outras obras e quanto está em stock.
+function stkOutras(v,i){
+ const sids=new Set(stkDoItem(v,i).map(s=>s.id)),m={};
+ for(const o of S.obras)for(const u of o.stk||[])if(sids.has(u.sid))m[o.name]=(m[o.name]||0)+u.qty;
+ return m;
+}
+function stkUsoLinha(v,i){
+ const t=stkTotal(i)||i.qty,u=i.on===false?0:(stkNum(i.use)??t),un=stkEhMetro(i)&&i.m>0?'m':i.unit,o=S.obras.find(x=>x.id===v.obra);
+ const out=Object.entries(stkOutras(v,i)).map(([n,q])=>`${stkN(q)} na obra ${esc(n)}`),disp=stkDispItem(v,i);
+ return `<span class="pos">${esc(o?.name||'Obra')}: ${stkN(u)} de ${stkN(t)} ${esc(un)}</span>${out.length?`<span>${out.join(' · ')}</span>`:''}${disp>0.0005?`<span>Em stock: ${stkN(disp)} ${esc(un)}</span>`:''}`;
+}
+function stkEditNova(iid){
+ const v=(S.inv||[]).find(x=>x.id===iid),t=v&&(S.tx||[]).find(x=>x.id===v.tx);if(!v||!t)return null;
+ const items=structuredClone(v.items||[]);
+ for(const i of items){if(i.on===undefined)i.on=true;if(stkEhMetro(i)&&i.m==null)i.m=stkMetros(i);if(i.use==null)i.use=i.on===false?null:(stkTotal(i)||i.qty)}
+ return{kind:'inv',edit:iid,obra:v.obra,store:v.store,number:v.number,items,base:t.base,total:t.total};
+}
+function stkEditSheet(d){
+ const o=S.obras.find(x=>x.id===d.obra),v=(S.inv||[]).find(x=>x.id===d.edit);
+ const out=v?d.items.map(i=>{const m=stkOutras(v,i),q=Object.values(m).reduce((a,x)=>a+x,0);return q>0?`<li>${esc(i.name)}: ${Object.entries(m).map(([n,x])=>stkN(x)+' na obra '+esc(n)).join(', ')}</li>`:''}).join(''):'';
+ return `<div class="grab"></div><h3>Material gasto na obra ${esc(o?.name||'')}</h3><p class="note">${esc(d.store||'')}${d.number?' · '+esc(d.number):''}. Fatura inteira ${eur(d.total)} c/ IVA. Marque o que foi gasto nesta obra; o resto fica em stock.</p>${out?`<div class="grp"><div class="row"><div class="rt"><b>Já usado noutras obras</b><span><ul style="margin:4px 0 0 16px;padding:0">${out}</ul></span></div></div></div>`:''}
+ ${stkInvRows(d)}<button class="btn" data-a="saveinv">Guardar alterações</button><button class="btn alt" data-a="invoice" data-id="${esc(d.edit)}">Cancelar</button>`;
+}
+// Grava a nova divisão: custo da obra (tx.cb/ct) e stock da fatura, sem mexer no que outras obras já tiraram dele.
+function stkEditar(d){
+ const v=(S.inv||[]).find(x=>x.id===d.edit),tx=v&&(S.tx||[]).find(x=>x.id===v.tx);if(!v||!tx)return false;
+ const r=stkSplit(d,tx.base,tx.total),plano=[];
+ for(const i of d.items){
+  const t=stkTotal(i)||i.qty||1,L=stkR(t*(1-stkFrac(i))),E=stkDoItem(v,i),usado=E.reduce((a,s)=>a+Math.max(0,(s.qty0??s.qty)-s.qty),0);
+  if(L<usado-0.0005){alert(`«${i.name}»: ${stkN(usado)} já foram usados noutras obras. Nesta obra pode marcar no máximo ${stkN(Math.max(0,t-usado))}.`);return false}
+  plano.push([i,L,E,usado]);
+ }
+ for(const [i,L,E,usado] of plano){
+  const ns=r.stock.find(s=>stkNomeK(s.name)===stkNomeK(i.name));
+  if(E.length){const s=E[0];for(const x of E.slice(1)){s.qty0=(s.qty0??s.qty)+(x.qty0??x.qty);s.qty+=x.qty}S.stock=S.stock.filter(x=>!E.slice(1).includes(x));
+   s.qty0=L;s.qty=stkR(L-usado);if(ns){s.cu=ns.cu;s.ivr=ns.ivr;s.unit=ns.unit}
+   if(L<=0.0005&&usado<=0.0005)S.stock=S.stock.filter(x=>x!==s)}
+  else if(L>0.0005&&ns)(S.stock=S.stock||[]).push({id:uid(),inv:v.id,from:v.obra,store:tx.desc,date:v.date,...ns,qty:L,qty0:L});
+ }
+ if(Math.abs(r.cb-tx.base)>0.004){tx.cb=r.cb;tx.ct=r.ct}else{delete tx.cb;delete tx.ct}
+ v.items=d.items;
+ return true;
+}
+
 // ---------- Fatura à mão: artigos escritos pelo utilizador (quantidade ou metros, preço s/ IVA e IVA) ----------
 const stkManItem=()=>({man:true,name:'',cat:'Outros / consumíveis',qty:1,unit:'un',unit_price:0,vat:S.vat||23,total:0,on:true,use:1});
 const stkManNova=obra=>({kind:'inv',manual:true,obra,store:'',nif:'',number:'',date:new Date().toISOString().slice(0,10),items:[stkManItem()],base:0,total:0});

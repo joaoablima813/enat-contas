@@ -55,8 +55,9 @@ async function maImportar(f){
  }catch(e){MA.err=e.message||'Não foi possível importar o relatório.'}
  MA.imp=false;render();
 }
-const maBtnImp=(alt=true)=>`<label class="btn${alt?' alt':''}">${MA.imp?'A importar…':'Importar relatório da Meta'}<input type="file" accept=".csv,.xlsx,text/csv" data-ma-f hidden ${MA.imp?'disabled':''}></label>`;
-const MA_COMO='<p class="sub" style="margin:8px 4px 12px">No Gestor de Anúncios: <b>Relatórios</b> → «ENAT app - diario» → <b>Exportar</b> → ficheiro .csv. Depois toque no botão e escolha o ficheiro. Os dias do relatório substituem os que já estavam na app.</p>';
+const maBtnImp=(alt=true)=>`<label class="btn${alt?' alt':''}">${MA.imp?'A importar…':'2. Importar relatório da Meta'}<input type="file" accept=".csv,.xlsx,text/csv" data-ma-f hidden ${MA.imp?'disabled':''}></label>`;
+const MA_REL='https://adsmanager.facebook.com/adsmanager/reporting/view?act=979729728332462&business_id=3783448608616530&selected_report_id=120251056234140307';
+const MA_COMO=`<a class="btn alt" href="${MA_REL}" target="_blank" rel="noopener">1. Abrir o relatório na Meta</a><p class="sub" style="margin:4px 4px 10px">Lá, toque em <b>Exportar</b> → <b>.csv</b>. Depois volte aqui e toque em «2. Importar relatório da Meta».</p>`;
 const maEstado=e=>({ACTIVE:['Ativa','pos'],PAUSED:['Pausada',''],CAMPAIGN_PAUSED:['Pausada',''],ARCHIVED:['Arquivada',''],DELETED:['Apagada',''],WITH_ISSUES:['Com problemas','neg'],IN_PROCESS:['Em revisão',''],PENDING_REVIEW:['Em revisão','']}[e]||[e?String(e).toLowerCase():'—','']);
 const maGrafico=dias=>{const m=dias[0]?.rot?'mês':'dia';return `<div class="ga-charts">${gaBarras(dias,'custo','Gasto por '+m,v=>eur(v),'ga-cus',v=>v.toLocaleString('pt-PT',{maximumFractionDigits:1})+' €')}${gaBarras(dias,'leads','Leads por '+m,gaNum,'ga-cli')}</div>`};
 function vMetaAds(){
@@ -65,7 +66,7 @@ function vMetaAds(){
  const seg=`<div class="seg">${GA_PER.map(([n,l])=>`<button class="${MA.n===n?'on':''}" data-ma="n" data-id="${n}">${l}</button>`).join('')}</div>`;
  const head=`<button class="back" data-a="tab" data-id="camp">${ic('back')}Campanhas</button><h1>Meta Ads</h1>`;
  if(!d)return head+seg+`<div class="grp"><div class="empty">${esc(MA.err||'A carregar…')}</div></div>`;
- if(!d.ligado)return head+`<div class="grp"><div class="empty">${esc(MA.err||'Ainda sem dados da Meta. Importe o relatório do Gestor de Anúncios.')}</div></div>`+maBtnImp(false)+MA_COMO;
+ if(!d.ligado)return head+`<div class="grp"><div class="empty">${esc(MA.err||'Ainda sem dados da Meta. Importe o relatório do Gestor de Anúncios.')}</div></div>`+MA_COMO+maBtnImp(false);
  if(!d.atualizadoEm)return head+seg+`<div class="grp"><div class="empty">${esc(MA.err||'A aguardar a primeira sincronização com a Meta')}</div></div><button class="btn alt" data-ma="sync" ${MA.sync?'disabled':''}>${MA.sync?'A sincronizar…':'Sincronizar agora'}</button>`;
  const r=d.resumo||{},sel=(d.campanhas||[]).find(c=>c.id===MA.camp);
  const card=(l,v,sub,cls='')=>`<div class="dash-k ${cls}"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
@@ -85,7 +86,7 @@ function vMetaAds(){
  <div class="grp">${camps.length?camps.map(linha).join(''):'<div class="empty">Sem gasto neste período</div>'}</div>
  <p class="sub" style="margin:4px 4px 12px">${MA.camp?'Gráficos só desta campanha. Toque de novo para ver todas.':'Toque numa campanha para ver os gráficos só dela.'}</p>
  ${maGrafico(gaSerie(gaPeriodo(d.dias,MA.n),MA.n))}
- ${!d.token||rel?maBtnImp()+MA_COMO:''}`;
+ ${!d.token||rel?MA_COMO+maBtnImp():''}`;
 }
 document.addEventListener('change',e=>{if(e.target.matches?.('[data-ma-f]')){const f=e.target.files?.[0];e.target.value='';maImportar(f)}});
 document.addEventListener('click',e=>{

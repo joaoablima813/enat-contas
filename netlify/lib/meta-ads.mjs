@@ -73,6 +73,9 @@ export async function syncMetaAds(store, { token = process.env.META_ADS_TOKEN, n
   }
   for (const l of linhas) if (!campanhas[l.campaign_id]) campanhas[l.campaign_id] = { nome: l.campaign_name, estado: 'ARCHIVED', orcamentoDia: null };
 
+  // Campanhas que só vieram de um relatório importado (id «n:nome») mantêm o nome.
+  const antes = (await store.get('info', { type: 'json' }).catch(() => null))?.campanhas || {};
+  for (const [id, c] of Object.entries(antes)) if (!campanhas[id]) campanhas[id] = { ...c, estado: id.startsWith('n:') ? 'ARCHIVED' : c.estado };
   await store.setJSON('dias', atual);
   await store.setJSON('info', { conta, campanhas, atualizadoEm: new Date(now).toISOString() });
   return { ok: true, linhas: linhas.length, dias: Object.keys(novos).length };
@@ -105,4 +108,83 @@ export function resumoMetaAds(diasGuardados, info, n, { now = Date.now(), campan
   tot.custo = r2(tot.custo);
   tot.custoPorLead = tot.leads ? r2(tot.custo / tot.leads) : null;
   return { periodoDias: n, campanha, resumo: tot, campanhas, dias: serie, atualizadoEm: info?.atualizadoEm || null, conta: info?.conta || CONTA() };
+}
+
+// Importar o relatório exportado do Gestor de Anúncios (.csv/.xlsx, em português ou inglês), enquanto a app não tem
+// o token da Meta. Recebe as linhas da folha (a 1.ª é o cabeçalho); precisa de: campanha, dia e valor gasto.
+// Linhas por conjunto de anúncios são somadas por campanha e dia. Os dias do relatório substituem os guardados.
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const COLS = {
+  nome: (h) => ['campaign name', 'nome da campanha', 'campanha'].includes(h),
+  id: (h) => ['campaign id', 'id da campanha', 'identificacao da campanha', 'identificador da campanha'].includes(h),
+  dia: (h) => ['day', 'dia', 'reporting starts', 'inicio dos relatorios', 'inicio do relatorio', 'data'].includes(h),
+  custo: (h) => /^(amount spent|valor usado|valor gasto|montante gasto|quantia gasta)/.test(h),
+  impressoes: (h) => ['impressions', 'impressoes'].includes(h),
+  cliques: (h) => ['link clicks', 'cliques na ligacao', 'cliques no link', 'cliques em links'].includes(h),
+  leads: (h) => /^(leads|on-facebook leads|leads no facebook|leads na meta|potenciais clientes)( \(.*\))?$/.test(h),
+  estado: (h) => ['campaign delivery', 'entrega da campanha', 'delivery', 'entrega'].includes(h),
+};
+export function numeroRelatorio(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v ?? '').replace(/[^\d,.-]/g, '');
+  if (!s) return 0;
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (s.includes(',')) s = s.replace(',', '.');
+  return Number(s) || 0;
+}
+export function diaRelatorio(v) {
+  const s = String(v ?? '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return '';
+}
+const ESTADO_REL = (s) => { const e = semAcento(s); return !e ? '' : /^(active|ativ)/.test(e) ? 'ACTIVE' : /(archiv|arquiv)/.test(e) ? 'ARCHIVED' : /(delet|elimin|apagad)/.test(e) ? 'DELETED' : 'PAUSED'; };
+
+export function lerRelatorioMeta(linhas) {
+  const rows = (Array.isArray(linhas) ? linhas : []).filter((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim()));
+  const hi = rows.findIndex((r) => r.some((c) => COLS.nome(semAcento(c))) && r.some((c) => COLS.dia(semAcento(c))));
+  if (hi < 0) throw new Error('O relatório precisa das colunas «Nome da campanha» e «Dia». Use o relatório «ENAT app - diario» (detalhe por dia).');
+  const head = rows[hi].map(semAcento);
+  const col = Object.fromEntries(Object.entries(COLS).map(([k, f]) => [k, head.findIndex(f)]));
+  if (col.custo < 0) throw new Error('Falta a coluna «Valor usado (EUR)» no relatório.');
+  const dias = {}, campanhas = {};
+  for (const r of rows.slice(hi + 1)) {
+    const nome = String(r[col.nome] ?? '').trim(), d = diaRelatorio(r[col.dia]);
+    if (!nome || !d) continue;
+    const id = (col.id >= 0 && String(r[col.id] ?? '').trim()) || 'n:' + nome;
+    const c = ((dias[d] ||= {})[id] ||= { custo: 0, impressoes: 0, cliques: 0, leads: 0 });
+    c.custo = r2(c.custo + numeroRelatorio(r[col.custo]));
+    for (const k of ['impressoes', 'cliques', 'leads']) if (col[k] >= 0) c[k] += numeroRelatorio(r[col[k]]);
+    const est = col.estado >= 0 ? ESTADO_REL(r[col.estado]) : '';
+    const cc = (campanhas[id] ||= { nome, estado: '' });
+    if (est === 'ACTIVE' || !cc.estado) cc.estado = est || cc.estado;
+  }
+  if (!Object.keys(dias).length) throw new Error('O relatório não tem linhas com campanha e dia.');
+  return { dias, campanhas };
+}
+
+export async function importarRelatorioMeta(store, linhas, { now = Date.now() } = {}) {
+  const { dias: novos, campanhas: novas } = lerRelatorioMeta(linhas);
+  const atual = (await store.get('dias', { type: 'json' }).catch(() => null)) || {};
+  const info = (await store.get('info', { type: 'json' }).catch(() => null)) || { conta: CONTA(), campanhas: {} };
+  info.campanhas ||= {};
+  // Campanha já conhecida com o mesmo nome (da sincronização pela API) → usa o mesmo id.
+  const porNome = Object.fromEntries(Object.entries(info.campanhas).map(([id, c]) => [c.nome, id]));
+  const ids = {};
+  for (const [id, c] of Object.entries(novas)) {
+    const real = id.startsWith('n:') && porNome[c.nome] ? porNome[c.nome] : id;
+    ids[id] = real;
+    const ant = info.campanhas[real] || { orcamentoDia: null };
+    info.campanhas[real] = { ...ant, nome: c.nome, estado: c.estado || ant.estado || '' };
+  }
+  for (const [d, camps] of Object.entries(novos)) atual[d] = Object.fromEntries(Object.entries(camps).map(([id, v]) => [ids[id], v]));
+  const chaves = Object.keys(atual).sort();
+  for (const k of chaves.slice(0, Math.max(0, chaves.length - 400))) delete atual[k];
+  const dn = Object.keys(novos).sort();
+  Object.assign(info, { atualizadoEm: new Date(now).toISOString(), fonte: 'relatorio', relatorio: { de: dn[0], ate: dn[dn.length - 1] } });
+  await store.setJSON('dias', atual);
+  await store.setJSON('info', info);
+  return { ok: true, dias: dn.length, campanhas: Object.keys(novas).length, de: dn[0], ate: dn[dn.length - 1] };
 }

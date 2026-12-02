@@ -34,7 +34,7 @@ function pfEditor(p,k,status){
  <div class="chips" style="flex-wrap:wrap">${pfTypes().map(t=>`<button type="button" class="${on.has(t)?'on':''}" data-pf="cat" data-t="${esc(t)}" aria-pressed="${on.has(t)}">${esc(pfLabel(t))}</button>`).join('')}</div>
  ${p.cats.map((c,ci)=>`<h2>${esc(pfLabel(c.tipo))}</h2><div class="grp tpad">
   <div class="fld" style="margin:0 0 10px"><label><span>Título mostrado</span><input data-pfc="titulo" data-c="${ci}" value="${esc(c.titulo)}" maxlength="80" placeholder="${esc(pfTitle({...c,titulo:''},p))}"></label></div>
-  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${c.fotos.map((id,i)=>`<div style="position:relative">${pfImg(id)}<button class="mini neg" data-pf="rm" data-c="${ci}" data-id="${i}" style="position:absolute;top:6px;right:6px" aria-label="Remover foto">✕</button></div>`).join('')}</div>
+  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${c.fotos.map((id,i)=>`<div style="position:relative">${pfImg(id)}<span class="pf-n">${i+1}</span><button class="mini neg" data-pf="rm" data-c="${ci}" data-id="${i}" style="position:absolute;top:6px;right:6px" aria-label="Remover foto">✕</button><div class="pf-ord">${i?`<button type="button" class="mini" data-pf="mv" data-c="${ci}" data-id="${i}" data-d="-1" aria-label="Passar a foto ${i+1} para antes">◀</button>`:''}${i<c.fotos.length-1?`<button type="button" class="mini" data-pf="mv" data-c="${ci}" data-id="${i}" data-d="1" aria-label="Passar a foto ${i+1} para depois">▶</button>`:''}</div></div>`).join('')}</div>
   ${c.fotos.length<PF_MAX?`<button class="btn alt" data-pf="add" data-c="${ci}" ${PF_BUSY?'disabled':''} style="margin-top:${c.fotos.length?10:0}px">${ic('cam')}${c.fotos.length?'Adicionar outra foto':'Adicionar fotos'}</button>`:''}
  </div>`).join('')}
  <h2>Dados da obra</h2>
@@ -118,6 +118,7 @@ document.addEventListener('click',async ev=>{
   else{if(p.cats[i].fotos.length&&!confirm('Retirar «'+pfLabel(t)+'» e as suas fotos?'))return;p.cats.splice(i,1);if(pfHas(p)||x.obra)PF_MSG='Categoria retirada. Toque em Guardar.'}
  }
  else if(a==='rm'){p.cats[+b.dataset.c]?.fotos.splice(+b.dataset.id,1);PF_MSG='Foto retirada. Toque em Guardar.'}
+ else if(a==='mv'){const f=p.cats[+b.dataset.c]?.fotos,i=+b.dataset.id,j=i+(+b.dataset.d);if(f&&j>=0&&j<f.length){[f[i],f[j]]=[f[j],f[i]];PF_MSG='Ordem alterada: a foto 1 é a capa. Toque em Guardar.'}}
  else if(a==='add'){
   const c=p.cats[+b.dataset.c];if(!c)return;
   const files=(await pfPick()).slice(0,PF_MAX-c.fotos.length);if(!files.length)return;

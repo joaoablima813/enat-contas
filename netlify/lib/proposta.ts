@@ -72,6 +72,14 @@ export async function openObra(store: any, row: any) {
   return id;
 }
 
+// O que o cliente responde na proposta também fica como ticket na app, junto do cliente (lead) quando a proposta tem página.
+const ticket = async (store: any, found: any, tipo: string, texto: string) => {
+  try {
+    const { row } = found, p: any = found.portal ? await store.get('pedido-' + found.portal, { type: 'json' }) : null;
+    const { addTicket } = await import('./tickets.mjs');
+    await addTicket(store, { cliente: String(row.document.client || '').trim() || p?.nome || 'Cliente', lead: p?.lead || '', quote: row.id, numero: quoteNumber(row.id, row.document.date), tipo, texto });
+  } catch (e: any) { console.error('proposta ticket', e?.message); }
+};
 const push = async (store: any, title: string, body: string, row: any) => {
   try {
     const { sendPush } = await import('./push.mjs');
@@ -94,6 +102,7 @@ async function record(req: Request, found: any, store: any) {
       const note = kind === 'duvida' ? DUVIDA[comment] || '' : '';
       await db.insert(quoteEvents).values({ quoteId: row.id, kind, note });
       // A question is a buying signal: the user is told at once, to answer while the client is on the page.
+      if (kind === 'duvida') await ticket(store, found, 'duvida', note ? 'Vai contactar por ' + note : 'O cliente tem dúvidas sobre a proposta.');
       if (kind === 'duvida') await push(store, 'Cliente com dúvidas: ' + client, number + (note ? ' · vai contactar por ' + note : '') + ' · responda agora, enquanto vê a proposta.', row);
     }
     return Response.json({ ok: true });
@@ -138,6 +147,7 @@ async function record(req: Request, found: any, store: any) {
       await db.insert(quoteEvents).values({ quoteId: s.quote, kind: 'trocou', note: 'Escolheu o ' + quoteNumber(row.id, doc.date) + ' em vez deste orçamento.' });
     }
   }
+  await ticket(store, found, kind, note);
   // Aviso no telemóvel, mesmo com a app fechada.
   await push(store, 'Resposta de cliente: ' + ANSWERS[kind], [client, number, note].filter(Boolean).join(' · '), row);
   return Response.json({ ok: true, kind, label: ANSWERS[kind], at: ev?.createdAt, obra: Boolean(doc.obra), note, ...(kind === 'adjudicar' ? { pay: payHtml({ ...row, document: doc }) } : {}) });

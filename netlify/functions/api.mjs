@@ -141,6 +141,10 @@ export default async (req) => {
     const { handleEmpresa } = await import('../lib/empresa.mjs');
     return handleEmpresa(req, path, store);
   }
+  if (path === 'tickets' || path.startsWith('tickets/')) {
+    const { handleTickets } = await import('../lib/tickets.mjs');
+    return handleTickets(req, path, store);
+  }
   if (path === 'pedido' || path === 'pedidos' || path.startsWith('pedido/')) {
     const { handlePedidoApi } = await import('../lib/pedido.mjs');
     return handlePedidoApi(req, path, store);

@@ -14,7 +14,7 @@ function app(state,opts={}){
   fetch:opts.fetch||(()=>Promise.reject(new Error('offline'))),
   document:{querySelector:s=>s.startsWith('#')?el(s.slice(1)):null,querySelectorAll:()=>[],addEventListener(){},activeElement:{tagName:'BODY'},hidden:false,createElement:()=>el('x')}});
  c.window=c;c.addEventListener=()=>{};
- for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
+ for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','tickets.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
  vm.runInContext(main,c);return{c,run:s=>vm.runInContext(s,c),els};
 }
 const state={vat:23,ts:5,obras:[
@@ -526,11 +526,27 @@ test('invoice shared by obras: the obra pays only the items used (with and witho
  const k=JSON.parse(run('JSON.stringify(stkVal(e))'));assert.equal(k.cb,40);assert.equal(k.ct,49.2);
 });
 
+test('Faturas tab: small dashboard with paid / unpaid totals, by supplier',()=>{
+ const {run}=app(structuredClone(state));
+ run("S.tx.push({id:'tz1',obra:'o1',type:'fatura',total:100},{id:'tz2',obra:'o1',type:'fatura',total:40},{id:'tz3',obra:'o1',type:'fatura',total:7});S.inv=[{id:'a',tx:'tz1',store:'ERGES',nif:'507718275',pago:1,date:'2026-11-01'},{id:'b',tx:'tz2',store:'Erges Lda',nif:'PT507718275',pago:0,date:'2026-11-20'},{id:'c',tx:'tz3',store:'Sanipower',pago:0,date:'2026-11-21'}]");
+ let h=run('fatPainel()');assert.match(h,/Pago<\/span><b>100,00/);assert.match(h,/Por pagar<\/span><b>47,00/);assert.match(h,/Erges Lda/);assert.doesNotMatch(h,/>ERGES</);
+ run("FAT.forn='n507718275'");h=run('fatPainel()');assert.match(h,/Por pagar<\/span><b>40,00/);assert.equal(run('fatLista().length'),2);
+});
+
+test('Tickets tab: what clients send stays until resolved, with resolved / unresolved filter',()=>{
+ const {run}=app(structuredClone(state));
+ run("TIC.list=[{id:'t1',cliente:'Ana Silva',lead:'',quote:7,at:Date.now(),itens:[{tipo:'revisao',texto:'Trocar para 2 splits',at:Date.now(),quote:7,numero:'ORC-7'}]},{id:'t2',cliente:'Rui',lead:'',at:1,resolvido:2,como:'Marcado como resolvido',itens:[{tipo:'msg',texto:'Obrigado',at:1}]}]");
+ let h=run('vTickets()');assert.match(h,/Por resolver · 1/);assert.match(h,/Resolvidos · 1/);assert.match(h,/Ana Silva/);assert.match(h,/Pedido de revisão/);assert.doesNotMatch(h,/Obrigado/);
+ assert.match(run('ticNav()'),/>1</);
+ run("TIC.open='t1'");h=run('vTickets()');assert.match(h,/Trocar para 2 splits/);assert.match(h,/Marcar como resolvido/);assert.match(h,/Abrir orçamento/);
+ run("TIC.f='resolvidos'");h=run('vTickets()');assert.match(h,/Rui/);assert.doesNotMatch(h,/Ana Silva/);
+});
+
 test('Faturas tab: every supplier invoice with search and paid / unpaid, chosen when the invoice is submitted',()=>{
  const {run}=app(structuredClone(state));
  run("S.inv=[{id:'f1',tx:'tq1',obra:'o1',store:'ERGES',nif:'507718275',number:'FT 2026/491',date:'2026-11-23',items:[{name:'Modulo Longi'}],pago:1,pagoEm:'2026-11-24'},{id:'f2',tx:'tq2',obra:'o1',store:'Sanipower',number:'FT A/77',date:'2026-11-25',items:[{name:'Tubo multicamada'}]}];S.tx.push({id:'tq1',obra:'o1',type:'fatura',total:100,base:81.3,iva:18.7},{id:'tq2',obra:'o1',type:'fatura',total:50,base:40.65,iva:9.35})");
  run("V.obra=null;V.tab='fat';render()");
- let h=run('vFaturas()');assert.match(h,/ERGES/);assert.match(h,/Sanipower/);assert.match(h,/por pagar: 1 \(50,00/);
+ let h=run('vFaturas()');assert.match(h,/ERGES/);assert.match(h,/Sanipower/);assert.match(h,/1 por pagar/);assert.match(h,/Por pagar<\/span><b>50,00/);
  run("FAT.q='491'");h=run('fatRes()');assert.match(h,/ERGES/);assert.doesNotMatch(h,/Sanipower/);
  run("FAT.q='multicamada'");assert.match(run('fatRes()'),/Sanipower/);
  run("FAT.q='';FAT.f='porpagar'");h=run('fatRes()');assert.doesNotMatch(h,/ERGES/);assert.match(h,/Marcar como paga/);

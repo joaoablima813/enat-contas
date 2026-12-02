@@ -21,6 +21,8 @@ async function bump(store, token, at) {
   const list = ((await store.get(INDEX, { type: 'json' }).catch(() => null)) || []).filter((x) => x.token !== token);
   await store.setJSON(INDEX, [...list, { token, at }].slice(-200));
 }
+// Cada aviso de cliente também fica como ticket na app (não se perde se a notificação não for aberta).
+const ticket = async (store, p, tipo, texto, at) => { try { const { addTicket } = await import('./tickets.mjs'); await addTicket(store, { cliente: p.nome, lead: p.lead, tipo, texto, at }); } catch (e) { console.error('pedido ticket', e?.message); } };
 const notify = async (store, msg) => { try { const { sendPush } = await import('./push.mjs'); await sendPush(store, msg); } catch (e) { console.error('pedido push', e?.message); } };
 
 // Um link por lead: voltar a pedir reutiliza o mesmo e mantém as respostas já dadas.
@@ -82,6 +84,7 @@ export async function handlePedidoApi(req, path, store) {
     if (!p) return json(400, { error: 'Este cliente ainda não tem página. Envie primeiro o link.' });
     if (!texto) return json(400, { error: 'Escreva a mensagem.' });
     const list = await addMsg(store, token, p, 'e', texto);
+    await import('./tickets.mjs').then((t) => t.resolveLead(store, p.lead)).catch(() => {});
     // O cliente recebe um email com a mensagem e o link para responder.
     const to = String(b.email || '').trim();
     let email = 'sem email';
@@ -137,6 +140,7 @@ export async function handlePedidoPublic(req, token, sub, store) {
     if (tooMany(await getChat(store, token))) return json(429, { error: 'Já recebemos muitas mensagens hoje. Respondemos em breve.' });
     const now = Date.now(), list = await addMsg(store, token, p, 'c', texto, now);
     await bump(store, token, now);
+    await ticket(store, p, 'msg', texto, now);
     await notify(store, { title: 'Mensagem de ' + (p.nome || 'cliente'), body: texto.slice(0, 140), tag: 'chat-' + p.lead, data: { lead: p.lead } });
     return json(200, { msgs: pubMsgs(list) });
   }
@@ -150,6 +154,7 @@ export async function handlePedidoPublic(req, token, sub, store) {
     const now = Date.now(), list = await addMsg(store, token, p, 'c', texto, now);
     await store.setJSON('pedido-' + token, { ...(await get(store, token)), novos: [...(p.novos || []), { sol, texto: extra, at: now }].slice(-20) });
     await bump(store, token, now);
+    await ticket(store, p, 'novo', texto, now);
     await notify(store, { title: 'Novo pedido de orçamento: ' + (p.nome || 'cliente'), body: (sol.join(', ') || extra).slice(0, 140), tag: 'chat-' + p.lead, data: { lead: p.lead } });
     return json(200, { msgs: pubMsgs(list) });
   }
@@ -158,6 +163,7 @@ export async function handlePedidoPublic(req, token, sub, store) {
     const r = await saveAnexo(req, store, token, p);
     if (r.error) return json(400, { error: r.error });
     await bump(store, token, r.anexo.at);
+    await ticket(store, p, 'anexo', r.anexo.nome, r.anexo.at);
     await notify(store, { title: 'Orçamento de outra empresa: ' + (p.nome || 'cliente'), body: r.anexo.nome, tag: 'anexo-' + p.lead, data: { lead: p.lead } });
     return json(200, { anexo: { nome: r.anexo.nome, at: r.anexo.at }, anexos: pubAnexos(r.anexos) });
   }
@@ -183,6 +189,7 @@ export async function handlePedidoPublic(req, token, sub, store) {
     const resp = { ...r, fotos, at: Date.now() };
     await store.setJSON('pedido-' + token, { ...p, resp });
     await bump(store, token, resp.at);
+    await ticket(store, p, 'detalhes', [r.sol.join(', '), r.local, fotos.length ? fotos.length + ' foto' + (fotos.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · '), resp.at);
     await notify(store, { title: 'Detalhes recebidos: ' + (p.nome || 'lead'), body: [r.sol.join(', '), r.local, fotos.length ? fotos.length + ' foto' + (fotos.length > 1 ? 's' : '') : ''].filter(Boolean).join(' · '), tag: 'pedido-' + p.lead, data: { lead: p.lead } });
     return json(200, { ok: true });
   }

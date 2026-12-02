@@ -152,6 +152,9 @@ async function igReel(d,prog,opt={}){
   const pp=igBack((tl-1.1)/.4);if(pp>0){x.save();x.translate(540,1230);x.scale(pp,pp);x.font=igF(700,40);const w=x.measureText('Peça orçamento grátis').width+56;igPill(x,'Peça orçamento grátis',-w/2,-38,40);x.restore()}
   if(tl>1.5){x.save();x.globalAlpha=igC((tl-1.5)/.3);x.font=igF(400,84);x.textAlign='center';x.fillText('👇',540,1400-Math.abs(Math.sin((tl-1.5)*5))*26);x.restore()}
  };
+ // MP4 «a sério», fotograma a fotograma (WebCodecs + mp4-muxer): duração certa no ficheiro, que o Instagram lê bem.
+ // (A gravação em tempo real do navegador sai sem duração no cabeçalho e o Instagram só aceitava ~3 s.)
+ if(window.VideoEncoder&&window.VideoFrame){try{const b=await igReelMp4({c,draw,total,beat,cortes,est,buf,prog});fotos.forEach(p=>{p.width=p.height=0});return b}catch(e){console.warn('reel mp4',e)}}
  const vs=c.captureStream(30);let mdest=null,out=null;
  if(ac&&est!=='nenhuma'){mdest=ac.createMediaStreamDestination();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.connect(comp);comp.connect(mdest)}
  const stream=new MediaStream([...vs.getVideoTracks(),...(mdest?mdest.stream.getAudioTracks():[])]);
@@ -213,3 +216,45 @@ document.addEventListener('click',async e=>{
  if(a==='share'){const v=IG.out[b.dataset.n];if(!v)return;const f=new File([v.blob],v.file,{type:v.blob.type});try{if(navigator.canShare({files:[f]}))await navigator.share({files:[f],text:IG.texto});else IG.msg='Este dispositivo não partilha ficheiros: use «Descarregar».'}catch{}render();return}
  if(a==='copiar'){try{await navigator.clipboard.writeText(IG.texto);IG.msg='Texto copiado. Cole-o na publicação do Instagram.'}catch{IG.msg='Selecione o texto e copie-o à mão.'}render()}
 });
+
+// ---- Reel em MP4 (H.264 + AAC) feito fotograma a fotograma ----
+const igLoad=src=>new Promise((ok,ko)=>{if(document.querySelector('script[data-src="'+src+'"]'))return ok();const s=document.createElement('script');s.src=src;s.dataset.src=src;s.onload=ok;s.onerror=()=>ko(Error('Não foi possível carregar '+src));document.head.appendChild(s)});
+async function igReelMp4({c,draw,total,beat,cortes,est,buf,prog}){
+ if(!window.Mp4Muxer)await igLoad('/vendor/mp4-muxer.js');
+ const fps=30,W=1080,H=1920,N=Math.ceil(total*fps);
+ let vcfg=null;for(const codec of ['avc1.640028','avc1.4d0028','avc1.42002a','avc1.42E01F']){const cfg={codec,width:W,height:H,bitrate:8e6,framerate:fps,avc:{format:'avc'}};try{if((await VideoEncoder.isConfigSupported(cfg)).supported){vcfg=cfg;break}}catch{}}
+ if(!vcfg)throw Error('sem H.264');
+ // Música: desenhada de uma vez (OfflineAudioContext) e codificada em AAC.
+ let pcm=null,acfg=null;
+ if(est!=='nenhuma'&&window.AudioEncoder&&window.OfflineAudioContext){
+  const cfg={codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:160000};
+  try{if((await AudioEncoder.isConfigSupported(cfg)).supported)acfg=cfg}catch{}
+  if(!acfg)throw Error('sem AAC');
+  const off=new OfflineAudioContext(2,Math.ceil(48000*total),48000),comp=off.createDynamicsCompressor(),out=off.createGain();out.connect(comp);comp.connect(off.destination);
+  out.gain.setValueAtTime(1,0);out.gain.setValueAtTime(1,Math.max(0,total-1.3));out.gain.linearRampToValueAtTime(.0001,total);
+  if(buf){const s=off.createBufferSource();s.buffer=buf;s.connect(out);s.start(0);s.stop(total+.05)}else igMusica(off,out,est,0,total,beat,cortes);
+  pcm=await off.startRendering();
+ }
+ const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H,frameRate:fps},...(acfg?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
+ let erro=null;
+ const venc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta),error:e=>{erro=e}});venc.configure(vcfg);
+ for(let i=0;i<N;i++){
+  if(erro)throw erro;
+  draw(Math.min(total-0.001,i/fps));
+  const f=new VideoFrame(c,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});venc.encode(f,{keyFrame:i%(fps*2)===0});f.close();
+  while(venc.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
+  if(i%10===0){prog&&prog(Math.round(i/N*(acfg?90:100)));await new Promise(r=>setTimeout(r,0))}
+ }
+ await venc.flush();venc.close();
+ if(acfg&&pcm){
+  const aenc=new AudioEncoder({output:(ch,meta)=>muxer.addAudioChunk(ch,meta),error:e=>{erro=e}});aenc.configure(acfg);
+  const L=pcm.getChannelData(0),R=pcm.getChannelData(1),step=1024;
+  for(let o=0;o<pcm.length;o+=step){const n=Math.min(step,pcm.length-o),data=new Float32Array(n*2);data.set(L.subarray(o,o+n),0);data.set(R.subarray(o,o+n),n);
+   const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(o/48000*1e6),data});aenc.encode(ad);ad.close();
+   if(aenc.encodeQueueSize>20)await new Promise(r=>setTimeout(r,2))}
+  await aenc.flush();aenc.close();
+ }
+ if(erro)throw erro;
+ muxer.finalize();prog&&prog(100);
+ return new Blob([muxer.target.buffer],{type:'video/mp4'});
+}

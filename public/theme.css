@@ -233,3 +233,7 @@ nav div{grid-template-columns:repeat(10,minmax(0,1fr))}
 .ig .btn{margin-top:8px}.ig-box{margin-top:10px}.ig-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:600px){.ig-acts{grid-template-columns:1fr}}
 .ig-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:12px 0}.ig-grid figure{margin:0}.ig-grid img,.ig-grid video{width:100%;border-radius:12px;display:block;background:#000}.ig-grid figcaption{font-size:12.5px;color:var(--mute);margin:6px 0}.ig-fa{display:flex;gap:6px}.ig-fa .btn{padding:8px 10px;font-size:13px;margin:0}
 .stk-it .mat-chk{margin-right:10px;align-self:flex-start}.stk-it.off .rt,.stk-it.off .rr{opacity:.5}.stk-it .q-field{margin:0}
+
+/* Fotos da obra: número e setas para mudar a ordem. */
+.pf-n{position:absolute;top:6px;left:6px;min-width:26px;height:26px;border-radius:13px;background:linear-gradient(135deg,#f6a823,#ec7d0f);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;padding:0 6px}
+.pf-ord{position:absolute;bottom:6px;left:6px;right:6px;display:flex;justify-content:space-between}.pf-ord .mini{background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:10px;padding:6px 10px;font-size:14px}.pf-ord .mini[data-d="1"]{margin-left:auto}

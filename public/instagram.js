@@ -1,7 +1,7 @@
 /* «Criar para Instagram»: a partir das fotos de uma obra (Fotos para o site e as propostas), a app desenha
    a publicação (1080×1350), o carrossel, a história (1080×1920) e um Reel em vídeo (1080×1920, fotos com movimento e texto),
    com o logótipo e as cores da ENAT, e escreve o texto com as hashtags locais. Tudo no telemóvel/computador, sem custos. */
-const IG={open:'',busy:'',msg:'',out:{},texto:'',musica:'animada',ficheiro:null};
+const IG={open:'',busy:'',msg:'',out:{},texto:'',musica:'animada',ficheiro:null,seg:3};
 const IG_NOME={'UPAC (fotovoltaico)':'Painéis solares fotovoltaicos','Ar condicionado':'Ar condicionado','Bomba de calor AQS':'Bomba de calor para água quente','Bomba de calor climatização':'Bomba de calor para aquecimento','Ventiloconvectores':'Ventiloconvectores','Painéis solares térmicos':'Painéis solares térmicos','Carregador automóvel':'Carregador para carro elétrico','Piso radiante':'Piso radiante','VMC':'Ventilação mecânica (VMC)','Geral / outros':'Obra concluída'};
 const IG_FRASE={'UPAC (fotovoltaico)':'Mais uma casa a produzir a própria energia','Ar condicionado':'Fresco no verão, quentinho no inverno','Bomba de calor AQS':'Água quente com uma fatura mais baixa','Bomba de calor climatização':'Casa quente com menos gastos','Piso radiante':'Conforto que vem do chão','Carregador automóvel':'Carregar o carro em casa, com segurança','VMC':'Ar novo, sem humidade nem bolores','Painéis solares térmicos':'Água quente com a energia do sol','Ventiloconvectores':'Calor e frio rápidos em cada divisão','Geral / outros':'Mais um trabalho concluído'};
 const IG_TAGS={'UPAC (fotovoltaico)':'#paineissolares #fotovoltaico #autoconsumo #energiasolar','Ar condicionado':'#arcondicionado #climatizacao #conforto','Bomba de calor AQS':'#bombadecalor #aguasquentes #poupanca','Bomba de calor climatização':'#bombadecalor #aquecimento #aerotermia','Piso radiante':'#pisoradiante #aquecimento #conforto','Carregador automóvel':'#carroeletrico #wallbox #mobilidadeeletrica','VMC':'#vmc #ventilacao #qualidadedoar','Painéis solares térmicos':'#solartermico #aguasquentes #energiasolar','Ventiloconvectores':'#ventiloconvectores #climatizacao','Geral / outros':'#energiasrenovaveis'};
@@ -122,7 +122,7 @@ async function igReel(d,prog,opt={}){
  let buf=null;if(est==='ficheiro'){if(!opt.ficheiro)throw Error('Escolha primeiro a música (botão «Escolher música»).');try{buf=await ac.decodeAudioData(await opt.ficheiro.arrayBuffer())}catch{throw Error('Não consegui ler esse ficheiro de música. Experimente um MP3 ou M4A.')}}
  const beat=60/((IG_MUS[est]&&IG_MUS[est].bpm)||120),fotos=d.fotos.slice(0,8).map(igPre);
  let sc=fotos.length>1?[...fotos.slice(1),fotos[0]]:[fotos[0],fotos[0]];while(sc.length<3)sc=sc.concat(sc);sc=sc.slice(0,8).map((pc,i)=>({pc,m:i}));
- const S=sc.length,cb=S<=3?4:S<=5?3:2,intro=4*beat,cena=cb*beat,outro=6*beat,total=intro+S*cena+outro,TR=['flash','whip','zoom','up','wipe','whip','zoom','flash'],tr=.32;
+ const seg=Math.max(1.5,Number(opt.seg)||3),S=sc.length,cb=Math.max(2,Math.round(seg/beat)),intro=Math.max(4,Math.round(Math.max(3,seg)/beat))*beat,cena=cb*beat,outro=Math.max(6,Math.round(4/beat))*beat,total=intro+S*cena+outro,TR=['flash','whip','zoom','up','wipe','whip','zoom','flash'],tr=.32;
  const caps=Array(S).fill('');caps[0]=d.frase;caps[S-1]='Pronto a funcionar ✅';if(S>=3&&d.local)caps[Math.floor(S/2)]='📍 '+[d.local,d.mes].filter(Boolean).join(' · ');
  if(S>=5&&d.desc)caps[1]=d.desc.length>60?d.desc.slice(0,57).replace(/\s+\S*$/,'')+'…':d.desc;
  const cortes=[intro,...sc.map((_,i)=>intro+(i+1)*cena)];
@@ -185,6 +185,7 @@ function igSection(p,k){
   return `<button class="btn alt" data-ig="open" data-k="${esc(key)}" data-c="${(p.cats||[]).indexOf(c)}">📸 Criar para Instagram · ${esc(pfLabel(c.tipo))}</button>${o?`<div class="ig-box">
   <p class="note">A app cria as imagens e o vídeo com as fotos desta obra e o logótipo. A história e o Reel não têm telefone nem site: junte o autocolante do WhatsApp no Instagram. No telemóvel, toque em «Partilhar» para abrir no Instagram; no computador, descarregue.</p>
   <div class="ig-mus"><span class="note">🎵 Música do Reel</span><div class="chips" style="flex-wrap:wrap">${Object.entries(IG_MUS).map(([m,v])=>`<button type="button" class="${IG.musica===m?'on':''}" data-ig="mus" data-m="${m}" aria-pressed="${IG.musica===m}">${v.nome}</button>`).join('')}</div>${IG.musica==='ficheiro'?`<label class="btn alt">${IG.ficheiro?'🎵 '+esc(IG.ficheiro.name):'Escolher música'}<input type="file" accept="audio/*" data-ig-f hidden></label>`:''}<p class="note">${{animada:'Música criada pela app, sem direitos de autor. Os cortes do vídeo seguem o ritmo.',calma:'Música calma criada pela app, sem direitos de autor. Os cortes seguem o ritmo.',ficheiro:'Use só música que pode usar (sem direitos de autor): o Instagram pode silenciar músicas comerciais.',nenhuma:'Junte a música no Instagram ao publicar: as músicas da moda costumam dar mais visualizações.'}[IG.musica]} Mantenha o ecrã ligado enquanto o Reel grava.</p></div>
+  <div class="ig-mus"><span class="note">⏱ Tempo de cada foto no Reel</span><div class="chips">${[2,3,4,5].map(s=>`<button type="button" class="${IG.seg===s?'on':''}" data-ig="seg" data-s="${s}" aria-pressed="${IG.seg===s}">${s} s</button>`).join('')}</div><p class="note">As fotos entram pela ordem em que estão numeradas acima (a 1 é a capa).</p></div>
   <div class="ig-acts"><button class="btn" data-ig="gerar" ${IG.busy?'disabled':''}>${IG.busy==='img'?'A criar…':'Criar publicação, carrossel e história'}</button><button class="btn" data-ig="reel" ${IG.busy?'disabled':''}>${IG.busy==='reel'?'A gravar o Reel… '+(IG.prog||0)+'%':'🎬 Criar Reel (vídeo)'}</button></div>
   ${IG.msg?`<p class="note" role="status">${esc(IG.msg)}</p>`:''}
   <div class="ig-grid">${Object.entries(out).map(([n,v])=>`<figure>${v.video?`<video src="${v.url}" controls playsinline></video>`:`<img src="${v.url}" alt="">`}<figcaption>${esc(v.nome)}</figcaption><div class="ig-fa"><a class="btn alt" href="${v.url}" download="${esc(v.file)}">Descarregar</a>${navigator.canShare?`<button class="btn alt" data-ig="share" data-n="${esc(n)}">Partilhar</button>`:''}</div></figure>`).join('')}</div>
@@ -199,6 +200,7 @@ document.addEventListener('click',async e=>{
  const a=b.dataset.ig;
  if(a==='open'){const same=IG.open===b.dataset.k;Object.values(IG.out).forEach(v=>URL.revokeObjectURL(v.url));Object.assign(IG,{open:same?'':b.dataset.k,ci:Number(b.dataset.c),out:{},msg:'',texto:''});render();return}
  if(a==='mus'){IG.musica=b.dataset.m;render();return}
+ if(a==='seg'){IG.seg=Number(b.dataset.s)||3;render();return}
  const p=igTarget(b),c=p&&p.cats[IG.ci];if(!c)return;
  if(a==='gerar'||a==='reel'){
   // O som tem de ser ligado aqui, ainda dentro do toque (o iPhone bloqueia-o depois de esperar pelas fotos).
@@ -207,7 +209,7 @@ document.addEventListener('click',async e=>{
   try{
    const d=await igDados(c,p),base='enat-'+igSlug(c.tipo)+'-'+igSlug(p.local||'obra');
    if(a==='gerar'){for(const [n,f,nome] of [['pub',igPublicacao,'Publicação (1080×1350)'],['car',igCarrossel,'Carrossel (1080×1350)'],['hist',igHistoria,'História (1080×1920)']]){const blob=await igBlob(await f(d));IG.out[n]={url:URL.createObjectURL(blob),blob,nome,file:base+'-'+n+'.jpg'}}}
-   else{const blob=await igReel(d,v=>{IG.prog=v;const el=document.querySelector('[data-ig="reel"]');if(el)el.textContent='A gravar o Reel… '+v+'%'},{ac,musica:IG.musica,ficheiro:IG.ficheiro});const ext=blob.type.includes('mp4')?'mp4':'webm';IG.out.reel={url:URL.createObjectURL(blob),blob,video:true,nome:'Reel ('+Math.round(blob.size/1e5)/10+' MB)',file:base+'-reel.'+ext};if(ext==='webm')IG.msg='O vídeo saiu em formato WebM. Se o Instagram não o aceitar, crie o Reel no Chrome do Android ou no Safari do iPhone (saem em MP4).'}
+   else{const blob=await igReel(d,v=>{IG.prog=v;const el=document.querySelector('[data-ig="reel"]');if(el)el.textContent='A gravar o Reel… '+v+'%'},{ac,musica:IG.musica,ficheiro:IG.ficheiro,seg:IG.seg});const ext=blob.type.includes('mp4')?'mp4':'webm';IG.out.reel={url:URL.createObjectURL(blob),blob,video:true,nome:'Reel ('+Math.round(blob.size/1e5)/10+' MB)',file:base+'-reel.'+ext};if(ext==='webm')IG.msg='O vídeo saiu em formato WebM. Se o Instagram não o aceitar, crie o Reel no Chrome do Android ou no Safari do iPhone (saem em MP4).'}
    IG.texto=IG.texto||igTexto(c,p);
   }catch(err){IG.msg=err.message||'Não foi possível criar.'}
   if(ac)try{ac.close()}catch{}

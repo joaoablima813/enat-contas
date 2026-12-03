@@ -16,3 +16,9 @@
   for = "/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+
+# Imagem da pré-visualização dos links: guardada em cache para o WhatsApp a obter depressa.
+[[headers]]
+  for = "/og-enat.jpg"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

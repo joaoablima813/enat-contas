@@ -1593,7 +1593,7 @@ globalThis.PRICE_TABLES=[
 {"group": ["VMC", "DUCO", "Terminais e silenciadores"], "ref": "00004579", "name": "DucoFlex terminal universal de telhado D205", "price": 210.0},
 {"group": ["VMC", "DUCO", "Terminais e silenciadores"], "ref": "00004917", "name": "DucoFlex terminal universal de telhado D263", "price": 265.0}
 ]},
-{brand:"Mitsubishi Electric",table:"Tabela de preços 2026 – Gama doméstica",discount:35,products:[
+{brand:"Mitsubishi Electric",table:"Tabela de preços 2026 – Gama doméstica",discount:38,products:[
 {"group": ["Ar condicionado", "Monosplit", "Mural", "MSZ-LN Kirigamine Style"], "ref": "MSZ-LN25VGW + MUZ-LN25VG", "name": "Conjunto mural Kirigamine Style MSZ-LN 2,5 kW branco natural (MSZ-LN25VGW + MUZ-LN25VG)", "price": 1420.0},
 {"group": ["Ar condicionado", "Monosplit", "Mural", "MSZ-LN Kirigamine Style"], "ref": "MSZ-LN25VG(R/B/V) + MUZ-LN25VG", "name": "Conjunto mural Kirigamine Style MSZ-LN 2,5 kW vermelho ruby / preto onyx / branco pérola (MSZ-LN25VGR/B/V + MUZ-LN25VG)", "price": 1520.0},
 {"group": ["Ar condicionado", "Monosplit", "Mural", "MSZ-LN Kirigamine Style"], "ref": "MSZ-LN35VGW + MUZ-LN35VG", "name": "Conjunto mural Kirigamine Style MSZ-LN 3,5 kW branco natural (MSZ-LN35VGW + MUZ-LN35VG)", "price": 1620.0},

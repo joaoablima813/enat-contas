@@ -5,7 +5,12 @@ const BOT = /whatsapp|facebookexternalhit|facebot|meta-externalagent|telegrambot
 const IMG = 'https://propostas.enat-pontedelima.pt/og-enat.jpg';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export const isPreviewBot = (req) => (req.method === 'GET' || req.method === 'HEAD') && BOT.test(req.headers.get('user-agent') || '');
+export const isPreviewBot = (req) => {
+  const ua = req.headers.get('user-agent') || '', bot = (req.method === 'GET' || req.method === 'HEAD') && BOT.test(ua);
+  // Regista os pedidos que não são de um navegador normal, para confirmar quem pede a pré-visualização (ex.: WhatsApp do computador).
+  if (bot || !/Mozilla/.test(ua)) console.log('[pre-visualizacao]', bot ? 'robô' : 'outro', req.method, ua.slice(0, 120));
+  return bot;
+};
 
 export function ogPage(req, title, description) {
   const u = new URL(req.url), url = 'https://propostas.enat-pontedelima.pt' + u.pathname;

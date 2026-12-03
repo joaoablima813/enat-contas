@@ -1,5 +1,6 @@
 // Página pública da proposta, aberta pelo cliente a partir do link do WhatsApp ou do email.
 import { getStore } from '@netlify/blobs';
+import { isPreviewBot, ogPage } from '../lib/og-bot.mjs';
 
 export default async (req) => {
   const store = getStore({ name: 'enat', consistency: 'strong' });
@@ -13,6 +14,7 @@ export default async (req) => {
     const { servePublicImage } = await import('../lib/empresa.mjs');
     return servePublicImage(String(extra || ''), store);
   }
+  if (!sub && isPreviewBot(req)) return ogPage(req, 'Proposta · ENAT Ponte de Lima', 'Proposta da ENAT Ponte de Lima: climatização e energias renováveis.');
   const { handleProposta } = await import('../lib/proposta.ts');
   return handleProposta(req, token, store);
 };

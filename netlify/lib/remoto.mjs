@@ -147,62 +147,90 @@ export function daikinResumo(devices) {
     return { id: d._id || d.id, modelo: d.deviceModel || '', online: Boolean(v(d.isCloudConnectionUp)), unidades: mps };
   });
 }
-// ---------- GoodWe (SEMS Portal) ----------
-// O SEMS não tem uma API oficial aberta: usa-se a mesma ligação da app SEMS, com a conta de instalador da ENAT
+// ---------- GoodWe (SEMS Portal / SEMS+) ----------
+// O SEMS não tem uma API oficial aberta: usa-se a mesma ligação do portal SEMS+ (semsplus.goodwe.com), com a conta da ENAT
 // (SEMS_USER e SEMS_PASSWORD, variáveis secretas do Netlify). Cada instalação aparece se estiver na conta da ENAT.
-const SEMS_LOGIN = 'https://www.semsportal.com/api/v2/Common/CrossLogin';
-const SEMS_BASE = { version: 'v2.1.0', client: 'ios', language: 'en' };
+const SEMS_LOGIN = 'https://semsplus.goodwe.com/web/sems/sems-user/api/v1/auth/cross-login';
+const SEMS_API = /^https:\/\/[a-z0-9-]+\.semsportal\.com\/web\/sems$/;
 const SEMS_ID = /^[A-Za-z0-9-]{8,64}$/;
-async function semsPost(url, token, body, fetcher) {
-  const r = await fetcher(url, { method: 'POST', headers: { 'content-type': 'application/json', Token: JSON.stringify(token) }, body: JSON.stringify(body || {}) });
-  return r.json().catch(() => ({}));
+const SEMS_OK = new Set([0, '0', '00000']);
+export function semsAssinatura(uid = '', token = '', now = Date.now()) {
+  const d = createHash('sha256').update(`${now}@${uid}@${token}`).digest('hex');
+  return Buffer.from(`${d}@${now}`).toString('base64');
 }
+const semsPwd = (p) => Buffer.from(createHash('md5').update(p, 'utf8').digest('hex')).toString('base64');
 async function semsLogin(store, fetcher, novo = false) {
   const user = process.env.SEMS_USER, pwd = process.env.SEMS_PASSWORD;
   if (!user || !pwd) throw Object.assign(new Error('A ligação ao SEMS Portal ainda não está configurada.'), { status: 503 });
-  if (!novo) { const c = await store.get('sems-token', { type: 'json' }).catch(() => null); if (c && c.exp > Date.now() && c.token) return c; }
-  const j = await semsPost(SEMS_LOGIN, SEMS_BASE, { account: user, pwd }, fetcher);
-  if (j.hasError || !j.data?.token) throw Object.assign(new Error(/password|account|user/i.test(j.msg || '') ? 'O SEMS Portal não aceitou o utilizador ou a palavra-passe da ENAT.' : 'Não foi possível entrar no SEMS Portal.'), { status: 502 });
-  const c = { token: { ...SEMS_BASE, ...j.data }, api: String(j.api || 'https://eu.semsportal.com/api/').replace(/\/?$/, '/'), exp: Date.now() + 3 * 3600e3 };
-  await store.setJSON('sems-token', c);
+  if (!novo) { const c = await store.get('sems-token2', { type: 'json' }).catch(() => null); if (c && c.exp > Date.now() && c.token?.token) return c; }
+  const r = await fetcher(SEMS_LOGIN, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/plain, */*', origin: 'https://semsplus.goodwe.com', referer: 'https://semsplus.goodwe.com/', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36', Token: JSON.stringify({ uid: '', timestamp: 0, token: '', client: 'semsPlusWeb', version: '', language: 'en' }), 'X-Signature': semsAssinatura() },
+    body: JSON.stringify({ account: user, pwd: semsPwd(pwd), agreement: 1, isChinese: false, isLocal: false }) });
+  const j = await r.json().catch(() => ({}));
+  if (!SEMS_OK.has(j.code) || !j.data?.token) throw Object.assign(new Error(['1001', '100005'].includes(String(j.code)) ? 'O SEMS não aceitou o email ou a palavra-passe da ENAT (variáveis SEMS_USER e SEMS_PASSWORD no Netlify).' : 'Não foi possível entrar no SEMS' + (j.msg ? ': ' + j.msg : '.')), { status: 502 });
+  const api = [j.api, j.data.api].find((a) => typeof a === 'string' && SEMS_API.test(a.replace(/\/+$/, ''))) || 'https://eu-gateway.semsportal.com/web/sems';
+  const token = { ...j.data }; delete token.api;
+  const c = { token, api: api.replace(/\/+$/, ''), exp: Date.now() + 3 * 3600e3 };
+  await store.setJSON('sems-token2', c);
   return c;
 }
-async function sems(store, path, body, { fetcher = fetch } = {}) {
+async function sems(store, path, { method = 'GET', body, fetcher = fetch } = {}) {
   for (const novo of [false, true]) {
     const c = await semsLogin(store, fetcher, novo);
-    const j = await semsPost(c.api + path, c.token, body, fetcher);
-    if (!j.hasError && (j.code === 0 || j.code === '0')) return j.data ?? null;
-    if (!novo && (j.code === 100001 || j.code === 100002 || /auth|token|log ?in|expired/i.test(j.msg || ''))) continue;
-    throw Object.assign(new Error(j.msg ? 'SEMS Portal: ' + j.msg : 'O SEMS Portal não respondeu.'), { status: 502 });
+    const r = await fetcher(c.api + path, { method, headers: { 'content-type': 'application/json', accept: 'application/json', token: JSON.stringify(c.token), 'X-Signature': semsAssinatura(c.token.uid, c.token.token) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const j = await r.json().catch(() => ({}));
+    if (SEMS_OK.has(j.code)) return j.data ?? null;
+    if (!novo && ['100002', 'C0602'].includes(String(j.code))) continue;
+    if (String(j.code) === '100025') throw Object.assign(new Error('A conta da ENAT no SEMS não tem acesso a esta instalação.'), { status: 403 });
+    throw Object.assign(new Error('SEMS' + (j.msg ? ': ' + j.msg : ' não respondeu.') + (j.code != null ? ' (' + j.code + ')' : '')), { status: 502 });
   }
 }
 const semsNum = (x) => { const n = parseFloat(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+// Procura um valor por nome em qualquer parte da resposta: {chave: v} ou {code: chave, value|val: v}.
+export function semsAchar(o, k, prof = 0) {
+  if (!o || typeof o !== 'object' || prof > 8) return undefined;
+  if (Array.isArray(o)) { for (const x of o) { const v = semsAchar(x, k, prof + 1); if (v !== undefined) return v; } return undefined; }
+  if ((o.code === k || o.key === k || o.item === k) && ('value' in o || 'val' in o)) return o.value ?? o.val;
+  if (k in o && (o[k] === null || typeof o[k] !== 'object')) return o[k];
+  for (const x of Object.values(o)) { const v = semsAchar(x, k, prof + 1); if (v !== undefined) return v; }
+  return undefined;
+}
+const semsN = (o, ...ks) => { for (const k of ks) { const v = semsNum(semsAchar(o, k)); if (v != null) return v; } return null; };
 // Instalações visíveis na conta da ENAT.
 export async function semsInstalacoes(store, opts = {}) {
-  const tentativas = [['PowerStationMonitor/QueryPowerStationMonitor', { powerstation_id: '', key: '', orderby: '', powerstation_type: '', powerstation_status: '', page_index: 1, page_size: 100, adcode: '', org_id: '', condition: '' }], ['v2/HistoryData/QueryPowerStationByHistory', {}]];
-  let erro;
-  for (const [p, b] of tentativas) {
-    try {
-      const d = await sems(store, p, b, opts), l = Array.isArray(d) ? d : d?.list || [];
-      if (l.length) return l.map((s) => ({ id: String(s.powerstation_id || s.id || ''), nome: String(s.stationname || s.powerstation_name || s.name || ''), morada: String(s.location || s.address || ''), kw: semsNum(s.capacity) })).filter((s) => s.id);
-    } catch (e) { erro = e; }
+  const out = [];
+  for (let p = 1; p <= 10; p++) {
+    const d = await sems(store, '/sems-plant/api/portal/stations/page', { method: 'POST', body: { current: p, size: 100 }, ...opts });
+    const l = d?.dataList || d?.records || d?.list || [];
+    for (const s of l) if (s && s.id) out.push({ id: String(s.id), nome: String(s.stationName || s.name || s.powerStationName || s.stationname || ''), morada: String(s.address || s.location || ''), kw: semsNum(s.capacity ?? s.installedCapacity), estado: s.status ?? s.stationStatus ?? null });
+    if (!l.length || out.length >= Number(d?.total || 0)) break;
   }
-  if (erro && erro.status === 503) throw erro;
-  return [];
+  return out;
 }
-// Resumo do que interessa ao técnico: potência agora, energia de hoje e total, bateria, rede e casa, inversores e avarias.
-export function semsResumo(d) {
-  const info = d?.info || {}, kpi = d?.kpi || {}, pf = d?.powerflow || {}, inv = Array.isArray(d?.inverter) ? d.inverter : [];
-  const est = { '-1': 'Offline', 0: 'À espera', 1: 'A produzir', 2: 'Avaria' };
+const SEMS_EST = { '-1': 'Offline', 0: 'À espera', 1: 'A produzir', 2: 'Avaria' };
+const semsKwW = (x) => (x == null ? null : Math.round(x * 1000));
+// Estado de uma instalação: fluxo (kW), equipamentos (números de série e estado) e, por inversor, energia e temperatura.
+export async function semsEstado(store, id, opts = {}) {
+  const q = encodeURIComponent(id);
+  const [fluxo, dev] = await Promise.all([sems(store, `/sems-plant/api/stations/flow?stationId=${q}`, opts).catch(() => null), sems(store, `/sems-plant/api/stations/device/all-status?stationId=${q}`, opts)]);
+  const eqs = [];
+  for (const g of dev?.deviceDetailList || []) for (const s of g.statusDetailList || []) for (const sn of s.snList || []) eqs.push({ sn: String(sn), tipo: String(g.deviceType || ''), status: s.status, det: (s.detailMap || {})[sn] || {} });
+  const inv = eqs.filter((e) => e.tipo === 'INVERTER' || e.tipo === 'ENERGY_STORAGE_INTEGRATED_CABINET');
+  const inversores = await Promise.all(inv.map(async (e) => {
+    const qs = `deviceType=${encodeURIComponent(e.tipo)}&pwId=${q}`, sn = encodeURIComponent(e.sn);
+    const [tm, tc] = await Promise.all([sems(store, `/sems-plant/api/equipments/${sn}/telemetry?${qs}`, opts).catch(() => null), sems(store, `/sems-plant/api/equipments/${sn}/telecounting?${qs}&groups=telecounting_real&groups=telecounting_today&groups=telecounting_lifetime&groups=telecounting_month`, opts).catch(() => null)]);
+    const est = SEMS_EST[String(e.status)] ?? String(e.status ?? '');
+    return { sn: e.sn, nome: String(e.det.deviceName || e.det.name || e.det.model || e.tipo), estado: est, potenciaW: semsKwW(semsN(tm, 'pAc', 'totalPac')) ?? (Number(e.status) <= 0 ? 0 : null), temp: semsN(tm, 'Temperature', 'temperature'), hojeKwh: semsN(tc, 'proPvStatsToday'), mesKwh: semsN(tc, 'proPvStatsMonth'), totalKwh: semsN(tc, 'proPvStatsTotal'), kw: semsN(tc, 'ratedPower'), avaria: String(e.det.warning || e.det.errorMsg || e.det.faultMsg || '').trim() };
+  }));
+  const soma = (k) => { const v = inversores.map((x) => x[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 10) / 10 : null; };
+  const pv = semsN(fluxo, 'pSystem', 'pThird', 'pAc'), w = (k) => { const v = semsN(fluxo, k); return v == null ? '' : semsKwW(Math.abs(v)) + ' W'; };
+  const ests = inversores.map((x) => x.estado);
   return {
-    nome: info.stationname || '', morada: info.address || '', kw: semsNum(info.capacity), estado: est[String(info.status)] ?? '', atualizado: info.time || '',
-    agoraW: semsNum(kpi.pac), hojeKwh: semsNum(kpi.power), mesKwh: semsNum(kpi.month_generation), totalKwh: semsNum(kpi.total_power),
-    fluxo: pf && Object.keys(pf).length ? { pv: pf.pv || '', casa: pf.load || '', rede: pf.grid || '', bateria: pf.bettery || pf.battery || '', soc: semsNum(pf.soc), redeSentido: pf.gridStatus, bateriaSentido: pf.betteryStatus } : null,
-    soc: semsNum(d?.soc?.power ?? pf.soc),
-    inversores: inv.map((x) => ({ sn: String(x.sn || ''), nome: String(x.name || x.type || ''), estado: est[String(x.status)] ?? String(x.statusText || ''), potenciaW: semsNum(x.out_pac ?? x.pac), hojeKwh: semsNum(x.eday), totalKwh: semsNum(x.etotal), temp: semsNum(x.tempperature ?? x.temperature), avaria: String(x.invert_full?.warning || x.warning || '').trim() })),
+    nome: '', estado: ests.includes('Avaria') ? 'Avaria' : ests.includes('A produzir') ? 'A produzir' : ests.includes('À espera') ? 'À espera' : ests.length ? 'Offline' : '',
+    agoraW: semsKwW(pv) ?? soma('potenciaW'), hojeKwh: soma('hojeKwh'), mesKwh: soma('mesKwh'), totalKwh: soma('totalKwh'),
+    fluxo: fluxo ? { pv: pv == null ? '' : semsKwW(pv) + ' W', casa: w('pConsum'), rede: (() => { const g = semsN(fluxo, 'pGrid'); return g == null ? '' : semsKwW(Math.abs(g)) + ' W' + (g > 0 ? ' (a vender)' : g < 0 ? ' (a comprar)' : ''); })(), bateria: w('pBat') } : null,
+    soc: semsN(fluxo, 'soc'), inversores,
   };
 }
-async function semsDetalhe(store, id, opts) { return sems(store, 'v2/PowerStation/GetMonitorDetailByPowerstationId', { powerStationId: id }, opts); }
 
 const pagina = (titulo, texto) => new Response(`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>body{font-family:system-ui,sans-serif;background:#f4f7f2;color:#1d2b1f;margin:0;display:grid;place-items:center;min-height:100vh;padding:16px}main{background:#fff;border-radius:16px;padding:28px;max-width:420px;box-shadow:0 6px 24px rgba(0,0,0,.08);text-align:center}h1{font-size:1.3rem;color:#2f7d32}</style><main><h1>${titulo}</h1><p>${texto}</p><p><small>ENAT Ponte de Lima</small></p></main></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
@@ -240,12 +268,18 @@ export async function handleRemoto(req, path, store, opts = {}) {
       if (id && !SEMS_ID.test(id)) return json(400, { error: 'Instalação inválida.' });
       if (!id && !SN.test(sn)) return json(400, { error: 'Preencha o número de série do inversor.' });
       if (!id) id = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id || '';
-      if (!id) {
-        const l = await semsInstalacoes(store, opts);
-        for (const s of l) { const d = await semsDetalhe(store, s.id, opts).catch(() => null); if ((d?.inverter || []).some((x) => String(x.sn || '').toUpperCase() === sn)) { id = s.id; await store.setJSON('sems-sn-' + sn, { id }); return json(200, { id, ...semsResumo(d), at: Date.now() }); } }
-        return json(404, { error: 'Não encontrei este número de série nas instalações da conta da ENAT no SEMS. Escolha a instalação na lista.', instalacoes: l });
-      }
-      return json(200, { id, ...semsResumo(await semsDetalhe(store, id, opts)), at: Date.now() });
+      const l = id ? null : await semsInstalacoes(store, opts);
+      if (!id) for (const s of l) { const d = await semsEstado(store, s.id, opts).catch(() => null); if (d && d.inversores.some((x) => x.sn.toUpperCase() === sn)) { await store.setJSON('sems-sn-' + sn, { id: s.id }); return json(200, { id: s.id, ...d, nome: s.nome, at: Date.now() }); } }
+      if (!id) return json(404, { error: 'Não encontrei este número de série nas instalações da conta da ENAT no SEMS. Escolha a instalação na lista.', instalacoes: l });
+      return json(200, { id, ...(await semsEstado(store, id, opts)), at: Date.now() });
+    }
+    // Diagnóstico temporário (respostas do SEMS, para acertar os nomes dos campos).
+    if (path === 'remoto/sems/diag') {
+      const l = await semsInstalacoes(store, opts).catch((e) => e.message), id = q('id') || (Array.isArray(l) && l[0]?.id);
+      const raw = {};if (id) for (const [k, p] of [['flow', '/sems-plant/api/stations/flow?stationId='], ['dev', '/sems-plant/api/stations/device/all-status?stationId=']]) raw[k] = await sems(store, p + encodeURIComponent(id), opts).catch((e) => e.message);
+      const sn = raw.dev?.deviceDetailList?.[0]?.statusDetailList?.[0]?.snList?.[0], tp = raw.dev?.deviceDetailList?.[0]?.deviceType;
+      if (sn) { const qs = '?deviceType=' + tp + '&pwId=' + encodeURIComponent(id); raw.tm = await sems(store, '/sems-plant/api/equipments/' + sn + '/telemetry' + qs, opts).catch((e) => e.message); raw.tc = await sems(store, '/sems-plant/api/equipments/' + sn + '/telecounting' + qs + '&groups=telecounting_real&groups=telecounting_today&groups=telecounting_lifetime', opts).catch((e) => e.message); }
+      return json(200, { lista: l, raw });
     }
     // AlphaESS: associar um sistema à ENAT (SN + CheckCode) e ver o estado.
     // Passo 1: a AlphaESS envia um código de verificação para o email da conta onde o sistema está registado.

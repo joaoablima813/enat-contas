@@ -169,7 +169,7 @@ async function lerEmail(store, est, m) {
     const lidos = await perguntarIA([{ type: 'input_text', text: `Email de ${m.deNome} <${m.de}>, assunto «${m.assunto}», ficheiro «${a.nome}».` }, { type: 'input_file', filename: 'documento.pdf', file_data: 'data:application/pdf;base64,' + Buffer.from(b).toString('base64') }]);
     lidos.forEach((d, i) => docs.push({ ...d, h: a.h, nome: a.nome, idx: i }));
   }
-  if (!docs.length && m.texto && PISTA.test(m.texto)) {
+  if (!docs.length && m.texto && PISTA.test(m.assunto + ' ' + m.texto)) {
     const lidos = await perguntarIA([{ type: 'input_text', text: `Texto do email de ${m.deNome} <${m.de}>, assunto «${m.assunto}»:\n${m.texto.slice(0, 5000)}` }]);
     lidos.forEach((d, i) => docs.push({ ...d, h: null, nome: null, idx: i, doTexto: true }));
   }
@@ -203,16 +203,25 @@ export function contas(est) {
       c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo' });
     } else if (d.tipo === 'recibo') { if (!c.recibos.some((r) => mesmaFatura(r, d))) c.recibos.push(d); }
     else if (d.tipo === 'nota-credito') { if (!c.notas.some((r) => mesmaFatura(r, d))) c.notas.push(d); }
-    else if (d.tipo === 'extrato' && d.extrato) { if (!c.extrato || String(d.extrato.data) >= String(c.extrato.data)) c.extrato = { ...d.extrato, h: d.h, nome: d.nome }; }
+    else if (d.tipo === 'extrato' && d.extrato) { (c.extratos = c.extratos || []).push({ ...d.extrato, h: d.h, nome: d.nome }); if (!c.extrato || String(d.extrato.data) >= String(c.extrato.data)) c.extrato = { ...d.extrato, h: d.h, nome: d.nome }; }
   }
   for (const m of Object.values(est.emails || {})) if (m.forn && out[m.forn]) out[m.forn].emails.push({ data: m.data, assunto: m.assunto, de: m.deNome || m.de, estado: m.estado, nota: m.nota });
   for (const c of Object.values(out)) {
-    const ext = c.extrato, pendOf = (f) => (ext?.pendentes || []).find((p) => mesmaFatura({ numero: p.numero, total: p.valor, data: p.data }, f));
+    // Extrato: a lista de pendentes só conta se a soma bater com o saldo (senão a leitura falhou e não se tira conclusões).
+    const okExt = (e) => e && e.saldo != null && (e.pendentes || []).length && Math.abs((e.pendentes || []).reduce((s, p) => s + (Number(p.valor) || 0), 0) - e.saldo) <= 1;
+    if (c.extrato) c.extrato.confere = !!okExt(c.extrato);
+    const ext = okExt(c.extrato) ? c.extrato : (c.extratos || []).filter(okExt).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0] || null, pendOf = (f) => (ext?.pendentes || []).find((p) => mesmaFatura({ numero: p.numero, total: p.valor, data: p.data }, f));
     // Faturas que só aparecem no extrato (pendentes) entram também na lista.
     for (const p of ext?.pendentes || []) if (p.numero && !c.faturas.some((f) => mesmaFatura(f, { numero: p.numero, total: p.valor, data: p.data }))) c.faturas.push({ numero: p.numero, data: p.data, total: p.valor, soExtrato: true });
+    // Recibos sem a lista de faturas: pagam a fatura por pagar (anterior ao recibo) com o mesmo valor.
+    const porValor = new Map();
+    for (const rc of c.recibos.filter((x) => !(x.liquida || []).length && x.total != null).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
+      const f = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9') && Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => String(a.data).localeCompare(String(b.data)))[0];
+      if (f) porValor.set(f, rc);
+    }
     for (const f of c.faturas) {
       const k = numKey(f.numero), man = est.manual?.[c.id + '|' + k];
-      const rec = c.recibos.find((r) => (r.liquida || []).some((x) => mesmaFatura({ numero: x.numero, total: x.valor }, f)));
+      const rec = c.recibos.find((r) => (r.liquida || []).some((x) => mesmaFatura({ numero: x.numero, total: x.valor }, f))) || porValor.get(f);
       if (man) { f.pago = !!man.pago; f.pagoEm = man.em || null; f.como = 'marcada na app'; }
       else if (f.fr) { f.pago = true; f.pagoEm = f.data; f.como = 'fatura-recibo'; }
       else if (rec) { f.pago = true; f.pagoEm = rec.data; f.como = 'recibo ' + (rec.numero || ''); }
@@ -225,7 +234,7 @@ export function contas(est) {
     const nc = c.notas.reduce((s, n) => s + (Number(n.total) || 0), 0);
     c.nc = r2(nc); c.divida = r2(Math.max(0, c.divida - nc)); c.pago = r2(c.pago);
     c.faturas.sort((a, b) => String(b.data).localeCompare(String(a.data)));
-    c.emails.sort((a, b) => b.data.localeCompare(a.data)); c.emails = c.emails.slice(0, 40);
+    c.emails.sort((a, b) => b.data.localeCompare(a.data)); c.emails = c.emails.slice(0, 40); delete c.extratos;
   }
   return out;
 }

@@ -263,17 +263,15 @@ export async function handleRemoto(req, path, store, opts = {}) {
   const u = new URL(req.url), q = (k) => u.searchParams.get(k) || '';
   try {
     if (path === 'remoto/config') return json(200, { alpha: Boolean(process.env.ALPHAESS_APP_ID && process.env.ALPHAESS_APP_SECRET), tuya: Boolean(process.env.TUYA_ACCESS_ID && process.env.TUYA_ACCESS_SECRET), daikin: Boolean(process.env.DAIKIN_CLIENT_ID && process.env.DAIKIN_CLIENT_SECRET), sems: Boolean(process.env.SEMS_USER && process.env.SEMS_PASSWORD) });
-    // GoodWe (SEMS Portal): lista das instalações da ENAT e estado de uma, encontrada pelo número de série do inversor.
-    if (path === 'remoto/sems/instalacoes') return json(200, { instalacoes: await semsInstalacoes(store, opts) });
+    // Cada equipamento só vê a instalação onde está o inversor com o seu número de série (nunca a de outro cliente).
     if (path === 'remoto/sems/estado') {
-      let id = q('id').trim();const sn = q('sn').trim().toUpperCase();
-      if (id && !SEMS_ID.test(id)) return json(400, { error: 'Instalação inválida.' });
-      if (!id && !SN.test(sn)) return json(400, { error: 'Preencha o número de série do inversor.' });
-      if (!id) id = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id || '';
-      const l = id ? null : await semsInstalacoes(store, opts);
-      if (!id) for (const s of l) { const d = await semsEstado(store, s.id, opts).catch(() => null); if (d && d.inversores.some((x) => x.sn.toUpperCase() === sn)) { await store.setJSON('sems-sn-' + sn, { id: s.id }); return json(200, { id: s.id, ...d, nome: d.nome || s.nome, at: Date.now() }); } }
-      if (!id) return json(404, { error: 'Não encontrei este número de série nas instalações da conta da ENAT no SEMS. Escolha a instalação na lista.', instalacoes: l });
-      return json(200, { id, ...(await semsEstado(store, id, opts)), at: Date.now() });
+      const sn = q('sn').trim().toUpperCase();
+      if (!SN.test(sn)) return json(400, { error: 'Preencha o número de série do inversor.' });
+      const tem = (d) => d && d.inversores.some((x) => x.sn.toUpperCase() === sn);
+      const guardado = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id;
+      if (guardado && SEMS_ID.test(guardado)) { const d = await semsEstado(store, guardado, opts); if (tem(d)) return json(200, { ...d, at: Date.now() }); await store.delete('sems-sn-' + sn).catch(() => {}); }
+      for (const s of await semsInstalacoes(store, opts)) { if (s.id === guardado) continue; const d = await semsEstado(store, s.id, opts).catch(() => null); if (tem(d)) { await store.setJSON('sems-sn-' + sn, { id: s.id }); return json(200, { ...d, nome: d.nome || s.nome, at: Date.now() }); } }
+      return json(404, { error: 'Este número de série não está em nenhuma instalação da conta da ENAT no SEMS. Confirme o número (na etiqueta do inversor) e peça ao cliente para partilhar a instalação com a ENAT.' });
     }
     // AlphaESS: associar um sistema à ENAT (SN + CheckCode) e ver o estado.
     // Passo 1: a AlphaESS envia um código de verificação para o email da conta onde o sistema está registado.

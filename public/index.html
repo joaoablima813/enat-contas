@@ -90,7 +90,7 @@ nav button.on{color:var(--blue)}
 <script src="/sync.js?v=20261130"></script>
 <script src="/gestao.js?v=20261210"></script>
 <script src="/contabilista.js?v=20261029"></script>
-<script src="/price-tables.js?v=20261028"></script>
+<script src="/price-tables.js?v=20270116"></script>
 <script src="/supplier-catalog.js?v=20261212"></script>
 <script src="/quote-obra.js?v=20261029"></script>
 <script src="/toc-invoice.js?v=20261109"></script>
@@ -102,12 +102,12 @@ nav button.on{color:var(--blue)}
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261201b"></script>
 <script src="/equipamentos.js?v=20261218"></script>
-<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261201d"></script><script src="/faturas.js?v=20261202a"></script>
+<script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261201d"></script><script src="/faturas.js?v=20261202a"></script><script src="/extratos.js?v=20261204b"></script>
 <script src="/dashboard.js?v=20261216"></script>
 <script src="/pedido-perguntas.js?v=20261130"></script>
 <script src="/pedido.js?v=20270104"></script>
 <script src="/quote-ai.js?v=20270109"></script>
-<script src="/leads.js?v=20270110"></script><script src="/lead-contactos.js?v=20270105"></script>
+<script src="/leads.js?v=20270110"></script><script src="/lead-contactos.js?v=20261204a"></script>
 <script src="/push.js?v=20261229"></script><script src="/tickets.js?v=20261202a"></script>
 <script src="/agenda.js?v=20261228"></script>
 <script src="/pv-sizing.js?v=20261114"></script>
@@ -623,8 +623,8 @@ const num=v=>{const n=parseFloat(String(v).replace(/\s/g,'').replace(',','.'));r
 /* ---------- render ---------- */
 function render(){
  trackNavigation();
- $('#app').innerHTML=V.obra?vObra():({home:vHome,obras:vObras,mov:vMov,iva:vIva,mat:vMat,man:vMan,orc:vQuotes,leads:vLeads,cal:vCal,cli:vClientes,rel:vRel,def:vDef,emp:vEmp,fat:()=>typeof vFaturas==='function'?vFaturas():vHome(),tic:()=>typeof vTickets==='function'?vTickets():vHome(),site:()=>typeof vSite==='function'?vSite():vHome(),anu:()=>typeof vAnuncios==='function'?vAnuncios():vHome(),gads:()=>typeof vGoogleAds==='function'?vGoogleAds():vHome(),mads:()=>typeof vMetaAds==='function'?vMetaAds():vHome(),camp:()=>typeof vCampanhas==='function'?vCampanhas():vHome(),equip:()=>typeof vEquipamentos==='function'?vEquipamentos():vHome(),enc:()=>typeof vMaterial==='function'?vMaterial():vHome()}[V.tab]||vHome)();syncPill();leadRemind();
- $('#nav').innerHTML=[['home','Início','home'],['cal','<span class="nl-l">Calendário</span><span class="nl-s">Agenda</span>','cal'],['leads','Leads','lead'],['tic',typeof ticNav==='function'?ticNav():'Tickets','bell'],['obras','Obras','obras'],['fat','Faturas','fatura'],['equip','<span class="nl-l">Equipamentos</span><span class="nl-s">Equip.</span>','equip'],['mat','Pesquisa','search'],['orc','Orçamentos','fatura'],['man','Manutenção','manut'],['anu','Anúncios','promo'],['camp','Campanhas','chart'],['iva','IVA','iva']].map(([k,l,i])=>`<button class="${(V.obra?k==='obras':({cli:'home',rel:'home',def:'home',emp:'home',mov:'home',site:'obras',gads:'camp',mads:'camp'}[V.tab]||V.tab)===k)?'on':''}" data-a="tab" data-id="${k}">${ic(i)}${l}</button>`).join('');
+ $('#app').innerHTML=V.obra?vObra():({home:vHome,obras:vObras,mov:vMov,iva:vIva,mat:vMat,man:vMan,orc:vQuotes,leads:vLeads,cal:vCal,cli:vClientes,rel:vRel,def:vDef,emp:vEmp,fat:()=>typeof vFaturas==='function'?vFaturas():vHome(),ext:()=>typeof vExtratos==='function'?vExtratos():vHome(),tic:()=>typeof vTickets==='function'?vTickets():vHome(),site:()=>typeof vSite==='function'?vSite():vHome(),anu:()=>typeof vAnuncios==='function'?vAnuncios():vHome(),gads:()=>typeof vGoogleAds==='function'?vGoogleAds():vHome(),mads:()=>typeof vMetaAds==='function'?vMetaAds():vHome(),camp:()=>typeof vCampanhas==='function'?vCampanhas():vHome(),equip:()=>typeof vEquipamentos==='function'?vEquipamentos():vHome(),enc:()=>typeof vMaterial==='function'?vMaterial():vHome()}[V.tab]||vHome)();syncPill();leadRemind();
+ $('#nav').innerHTML=[['home','Início','home'],['cal','<span class="nl-l">Calendário</span><span class="nl-s">Agenda</span>','cal'],['leads','Leads','lead'],['tic',typeof ticNav==='function'?ticNav():'Tickets','bell'],['obras','Obras','obras'],['fat','Faturas','fatura'],['ext','<span class="nl-l">Extratos correntes</span><span class="nl-s">Extratos</span>','list'],['equip','<span class="nl-l">Equipamentos</span><span class="nl-s">Equip.</span>','equip'],['mat','Pesquisa','search'],['orc','Orçamentos','fatura'],['man','Manutenção','manut'],['anu','Anúncios','promo'],['camp','Campanhas','chart'],['iva','IVA','iva']].map(([k,l,i])=>`<button class="${(V.obra?k==='obras':({cli:'home',rel:'home',def:'home',emp:'home',mov:'home',site:'obras',gads:'camp',mads:'camp'}[V.tab]||V.tab)===k)?'on':''}" data-a="tab" data-id="${k}">${ic(i)}${l}</button>`).join('');
 }
 document.addEventListener('click',async e=>{
  if(D?.saving)return;

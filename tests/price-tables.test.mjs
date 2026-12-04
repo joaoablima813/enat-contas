@@ -7,7 +7,7 @@ const load=()=>{const c=vm.createContext({document:{addEventListener(){},querySe
 test('the supplied tables have the agreed discounts and well-formed products',()=>{
  const real=load();
  const tables=JSON.parse(real('JSON.stringify(PRICE_TABLES.map(t=>({brand:t.brand,discount:t.discount,n:t.products.length,bad:t.products.filter(p=>!(p.price>0)||!p.name||!p.group.length).length})))'));
- assert.deepEqual(tables.map(t=>[t.brand,t.discount]),[['S. Energias',35],['LG',50],['Ekallor',45],['Daikin',35],['Mitsubishi Electric',35]]);
+ assert.deepEqual(tables.map(t=>[t.brand,t.discount]),[['S. Energias',35],['LG',50],['Ekallor',45],['Daikin',35],['Mitsubishi Electric',38]]);
  for(const t of tables){assert.ok(t.n>100,t.brand);assert.equal(t.bad,0,t.brand)}
  assert.deepEqual(JSON.parse(real("JSON.stringify(PRICE_TABLES[1].products.find(p=>p.ref==='MU2R15.U18A0').group)")),['Ar condicionado','Multisplit','Unidade exterior','Tubagem direta']);
  assert.equal(real("quoteNetPrice(PRICE_TABLES[1],PRICE_TABLES[1].products.find(p=>p.ref==='MU2R15.U18A0'))"),647.5);

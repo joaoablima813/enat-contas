@@ -14,7 +14,7 @@ function app(state,opts={}){
   fetch:opts.fetch||(()=>Promise.reject(new Error('offline'))),
   document:{querySelector:s=>s.startsWith('#')?el(s.slice(1)):null,querySelectorAll:()=>[],addEventListener(){},activeElement:{tagName:'BODY'},hidden:false,createElement:()=>el('x')}});
  c.window=c;c.addEventListener=()=>{};
- for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','tickets.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
+ for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','tickets.js','extratos.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
  vm.runInContext(main,c);return{c,run:s=>vm.runInContext(s,c),els};
 }
 const state={vat:23,ts:5,obras:[
@@ -29,6 +29,7 @@ test('every screen renders with sample data, including the new management pages'
  run("V.of='concluida'");assert.ok(!run('obrasList()').includes('Moradia T3'));run("V.of='';V.oq='araujo'");assert.match(run('obrasList()'),/Moradia T3/);
  run("V.obra='o1';V.seg='contas'");const contas=run('vObra()');assert.match(contas,/Orçamentado vs real/);assert.match(contas,/Ver o orçamento de origem/);
  run("V.seg='recebimentos'");const rec=run('vObra()');assert.match(rec,/Plano de pagamentos/);assert.match(rec,/Em atraso/);assert.match(rec,/Lembrar cliente por WhatsApp/);
+ run("V.obra=null;V.tab='ext';EXT.d={contas:{erges:{id:'erges',nome:'ERGES',faturas:[{numero:'FT 2026/355',data:'2026-08-04',total:2999.72,pago:false,aberto:2999.72,h:'a'.repeat(40)}],recibos:[],notas:[],extrato:null,emails:[],pago:0,divida:2999.72}},ultimaLeitura:Date.now()};EXT.open='erges'");const ext=run('vExtratos()');assert.match(ext,/Extratos correntes/);assert.ok(ext.includes('FT 2026/355'));assert.match(ext,/Em dívida/);
  run("V.obra=null;V.tab='cli'");assert.match(run('vClientes()'),/Família Araújo/);run("V.cli=EnatGestao.clientKey('Família Araújo')");assert.match(run('vClientes()'),/Novo orçamento para este cliente/);
  for(const k of ['mes','tri','ano','ano_ant']){run(`V.per='${k}'`);assert.match(run('vRel()'),/Exportar para o contabilista/)}
  run("V.per='ano'");assert.match(run('vRel()'),/Lucro previsto por obra/);

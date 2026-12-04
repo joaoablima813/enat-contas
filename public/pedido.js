@@ -95,7 +95,7 @@ document.addEventListener('click',async e=>{
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Não foi possível criar o link.');
   const text=pedText(l,j.url);
   if(ch==='whatsapp'&&typeof leadWaMark==='function')leadWaMark(l.contact,'Link do pedido de orçamento');
-  if(ch==='whatsapp'){const href='https://wa.me/'+waTel(l.contact)+'?text='+encodeURIComponent(text);win?win.location.href=href:window.open(href,'_blank')}
+  if(ch==='whatsapp'){let href='https://wa.me/'+waTel(l.contact)+'?text='+encodeURIComponent(text);if(typeof waComLink==='function')href=waComLink(href);win?win.location.href=href:window.open(href,'_blank')}
   else location.href='mailto:'+encodeURIComponent(l.email.trim())+'?subject='+encodeURIComponent('O seu pedido de orçamento · Enat - Ponte de Lima')+'&body='+encodeURIComponent(text);
   const saved=(S.leads||[]).find(x=>x.id===l.id);saved.pedido={...(saved.pedido||{}),token:j.token,sent:Date.now()};
   if(saved.stage==='nova')saved.stage='contacto';

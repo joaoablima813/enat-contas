@@ -40,9 +40,19 @@ function leadWaHtml(l){
  const w=(l.wa||[]).slice().reverse();
  return`<h2>WhatsApp${w.length?' ('+w.length+')':''}</h2><p class="note">Cada vez que abre o WhatsApp para este cliente a partir da app (proposta, link do pedido, botão WhatsApp), fica aqui registado. As mensagens escritas diretamente no telemóvel ainda não aparecem.</p><div class="grp">${w.length?w.map(x=>`<div class="row"><div class="av le-wa">💬</div><div class="rt"><b>${esc(x.o)}</b><span>Aberto para envio · ${esc(leDia(x.at))}</span></div></div>`).join(''):'<div class="empty">Ainda não abriu o WhatsApp para este cliente pela app.</div>'}</div>`;
 }
+// WhatsApp no computador: com a mensagem já escrita (wa.me?text=), o WhatsApp não vai buscar a imagem do link.
+// Só a mostra quando o link é colado. Por isso, no computador, a app copia a mensagem e abre a conversa vazia:
+// basta colar (Ctrl+V), esperar pela imagem e enviar. No telemóvel continua igual.
+const waPC=()=>!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+function waComLink(href){
+ try{const u=new URL(href),t=u.searchParams.get('text')||'';if(!waPC()||!t.includes('https://'))return href;
+  navigator.clipboard.writeText(t).catch(()=>{});u.search='';waAviso();return u.href}catch(e){return href}
+}
+function waAviso(){let d=document.getElementById('wa-aviso');if(!d){d=document.createElement('div');d.id='wa-aviso';d.setAttribute('role','status');d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:min(520px,calc(100vw - 32px));background:#1d5427;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;line-height:1.4';document.body.appendChild(d)}
+ d.textContent='Mensagem copiada. Na conversa do WhatsApp, cole com Ctrl+V, espere que apareça a imagem do link e envie.';clearTimeout(d._t);d._t=setTimeout(()=>d.remove(),12000)}
 // Qualquer link wa.me clicado na app (propostas, pedidos, leads, obras…) conta para a lead com esse número.
 document.addEventListener('click',e=>{
- const a=e.target.closest&&e.target.closest('a[href*="wa.me/"]');if(a){const m=a.getAttribute('href').match(/wa\.me\/(\d+)/);if(m)leadWaMark(m[1],a.dataset.waWhat||(a.closest('.q-wa')||a.classList.contains('q-wa-open')?'Proposta':'Mensagem'))}
+ const a=e.target.closest&&e.target.closest('a[href*="wa.me/"]');if(a){const m=a.getAttribute('href').match(/wa\.me\/(\d+)/);if(m)leadWaMark(m[1],a.dataset.waWhat||(a.closest('.q-wa')||a.classList.contains('q-wa-open')?'Proposta':'Mensagem'));const h=waComLink(a.href);if(h!==a.href){e.preventDefault();e.stopImmediatePropagation();window.open(h,'_blank');return}}
  const b=e.target.closest&&e.target.closest('[data-le]');if(!b)return;e.stopImmediatePropagation();
  if(b.dataset.le==='open'){LE_OPEN.has(b.dataset.id)?LE_OPEN.delete(b.dataset.id):LE_OPEN.add(b.dataset.id);render()}
  else if(b.dataset.le==='ref'){delete LE[b.dataset.id.toLowerCase()];render()}

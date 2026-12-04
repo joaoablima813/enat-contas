@@ -189,7 +189,7 @@ const semsNum = (x) => { const n = parseFloat(String(x ?? '').replace(',', '.'))
 export function semsAchar(o, k, prof = 0) {
   if (!o || typeof o !== 'object' || prof > 8) return undefined;
   if (Array.isArray(o)) { for (const x of o) { const v = semsAchar(x, k, prof + 1); if (v !== undefined) return v; } return undefined; }
-  if ((o.code === k || o.key === k || o.item === k) && ('value' in o || 'val' in o)) return o.value ?? o.val;
+  if ((o.code === k || o.key === k || o.item === k) && ('data' in o || 'value' in o || 'val' in o) && (o.data ?? o.value ?? o.val) !== null && typeof (o.data ?? o.value ?? o.val) !== 'object') return o.data ?? o.value ?? o.val;
   if (k in o && (o[k] === null || typeof o[k] !== 'object')) return o[k];
   for (const x of Object.values(o)) { const v = semsAchar(x, k, prof + 1); if (v !== undefined) return v; }
   return undefined;
@@ -206,7 +206,8 @@ export async function semsInstalacoes(store, opts = {}) {
   }
   return out;
 }
-const SEMS_EST = { '-1': 'Offline', 0: 'À espera', 1: 'A produzir', 2: 'Avaria' };
+// Estados do SEMS+: 1 a funcionar, 2 avaria, 3 em espera (sem sol, à noite), 0/-1/4 sem ligação.
+const SEMS_EST = { '-1': 'Offline', 0: 'Offline', 1: 'A produzir', 2: 'Avaria', 3: 'Em espera (sem sol)', 4: 'Offline' };
 const semsKwW = (x) => (x == null ? null : Math.round(x * 1000));
 // Estado de uma instalação: fluxo (kW), equipamentos (números de série e estado) e, por inversor, energia e temperatura.
 export async function semsEstado(store, id, opts = {}) {
@@ -217,15 +218,16 @@ export async function semsEstado(store, id, opts = {}) {
   const inv = eqs.filter((e) => e.tipo === 'INVERTER' || e.tipo === 'ENERGY_STORAGE_INTEGRATED_CABINET');
   const inversores = await Promise.all(inv.map(async (e) => {
     const qs = `deviceType=${encodeURIComponent(e.tipo)}&pwId=${q}`, sn = encodeURIComponent(e.sn);
-    const [tm, tc] = await Promise.all([sems(store, `/sems-plant/api/equipments/${sn}/telemetry?${qs}`, opts).catch(() => null), sems(store, `/sems-plant/api/equipments/${sn}/telecounting?${qs}&groups=telecounting_real&groups=telecounting_today&groups=telecounting_lifetime&groups=telecounting_month`, opts).catch(() => null)]);
+    const [tm, tc] = await Promise.all([sems(store, `/sems-plant/api/equipments/${sn}/telemetry?${qs}`, opts).catch(() => null), sems(store, `/sems-plant/api/equipments/${sn}/telecounting?${qs}&groups=telecounting_real&groups=telecounting_today&groups=telecounting_lifetime`, opts).catch(() => null)]);
+    const tmes = await sems(store, `/sems-plant/api/equipments/${sn}/telecounting?${qs}&groups=telecounting_month`, opts).catch(() => null);
     const est = SEMS_EST[String(e.status)] ?? String(e.status ?? '');
-    return { sn: e.sn, nome: String(e.det.deviceName || e.det.name || e.det.model || e.tipo), estado: est, potenciaW: semsKwW(semsN(tm, 'pAc', 'totalPac')) ?? (Number(e.status) <= 0 ? 0 : null), temp: semsN(tm, 'Temperature', 'temperature'), hojeKwh: semsN(tc, 'proPvStatsToday'), mesKwh: semsN(tc, 'proPvStatsMonth'), totalKwh: semsN(tc, 'proPvStatsTotal'), kw: semsN(tc, 'ratedPower'), avaria: String(e.det.warning || e.det.errorMsg || e.det.faultMsg || '').trim() };
+    return { sn: e.sn, nome: [e.det.model, e.det.name].filter(Boolean).join(' · ') || e.tipo, estado: est, potenciaW: semsKwW(semsN(tm, 'pAc', 'totalPac')) ?? (Number(e.status) <= 0 ? 0 : null), temp: semsN(tm, 'Temperature', 'temperature'), hojeKwh: semsN(tc, 'proPvStatsToday'), mesKwh: semsN(tmes, 'proPvStatsMonth'), totalKwh: semsN(tc, 'proPvStatsTotal'), kw: semsN(tc, 'ratedPower'), avaria: String(e.det.warning || e.det.errorMsg || e.det.faultMsg || '').trim() };
   }));
   const soma = (k) => { const v = inversores.map((x) => x[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 10) / 10 : null; };
   const pv = semsN(fluxo, 'pSystem', 'pThird', 'pAc'), w = (k) => { const v = semsN(fluxo, k); return v == null ? '' : semsKwW(Math.abs(v)) + ' W'; };
   const ests = inversores.map((x) => x.estado);
   return {
-    nome: '', estado: ests.includes('Avaria') ? 'Avaria' : ests.includes('A produzir') ? 'A produzir' : ests.includes('À espera') ? 'À espera' : ests.length ? 'Offline' : '',
+    nome: String(fluxo?.name || ''), atualizado: String(fluxo?.refreshTime || '').replace('T', ' ').slice(0, 16), estado: ests.includes('Avaria') ? 'Avaria' : ests.includes('A produzir') ? 'A produzir' : ests.find((x) => x.startsWith('Em espera')) || (ests.length ? 'Offline' : ''),
     agoraW: semsKwW(pv) ?? soma('potenciaW'), hojeKwh: soma('hojeKwh'), mesKwh: soma('mesKwh'), totalKwh: soma('totalKwh'),
     fluxo: fluxo ? { pv: pv == null ? '' : semsKwW(pv) + ' W', casa: w('pConsum'), rede: (() => { const g = semsN(fluxo, 'pGrid'); return g == null ? '' : semsKwW(Math.abs(g)) + ' W' + (g > 0 ? ' (a vender)' : g < 0 ? ' (a comprar)' : ''); })(), bateria: w('pBat') } : null,
     soc: semsN(fluxo, 'soc'), inversores,
@@ -269,17 +271,9 @@ export async function handleRemoto(req, path, store, opts = {}) {
       if (!id && !SN.test(sn)) return json(400, { error: 'Preencha o número de série do inversor.' });
       if (!id) id = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id || '';
       const l = id ? null : await semsInstalacoes(store, opts);
-      if (!id) for (const s of l) { const d = await semsEstado(store, s.id, opts).catch(() => null); if (d && d.inversores.some((x) => x.sn.toUpperCase() === sn)) { await store.setJSON('sems-sn-' + sn, { id: s.id }); return json(200, { id: s.id, ...d, nome: s.nome, at: Date.now() }); } }
+      if (!id) for (const s of l) { const d = await semsEstado(store, s.id, opts).catch(() => null); if (d && d.inversores.some((x) => x.sn.toUpperCase() === sn)) { await store.setJSON('sems-sn-' + sn, { id: s.id }); return json(200, { id: s.id, ...d, nome: d.nome || s.nome, at: Date.now() }); } }
       if (!id) return json(404, { error: 'Não encontrei este número de série nas instalações da conta da ENAT no SEMS. Escolha a instalação na lista.', instalacoes: l });
       return json(200, { id, ...(await semsEstado(store, id, opts)), at: Date.now() });
-    }
-    // Diagnóstico temporário (respostas do SEMS, para acertar os nomes dos campos).
-    if (path === 'remoto/sems/diag') {
-      const l = await semsInstalacoes(store, opts).catch((e) => e.message), id = q('id') || (Array.isArray(l) && l[0]?.id);
-      const raw = {};if (id) for (const [k, p] of [['flow', '/sems-plant/api/stations/flow?stationId='], ['dev', '/sems-plant/api/stations/device/all-status?stationId=']]) raw[k] = await sems(store, p + encodeURIComponent(id), opts).catch((e) => e.message);
-      const sn = raw.dev?.deviceDetailList?.[0]?.statusDetailList?.[0]?.snList?.[0], tp = raw.dev?.deviceDetailList?.[0]?.deviceType;
-      if (sn) { const qs = '?deviceType=' + tp + '&pwId=' + encodeURIComponent(id); raw.tm = await sems(store, '/sems-plant/api/equipments/' + sn + '/telemetry' + qs, opts).catch((e) => e.message); raw.tc = await sems(store, '/sems-plant/api/equipments/' + sn + '/telecounting' + qs + '&groups=telecounting_real&groups=telecounting_today&groups=telecounting_lifetime', opts).catch((e) => e.message); }
-      return json(200, { lista: l, raw });
     }
     // AlphaESS: associar um sistema à ENAT (SN + CheckCode) e ver o estado.
     // Passo 1: a AlphaESS envia um código de verificação para o email da conta onde o sistema está registado.

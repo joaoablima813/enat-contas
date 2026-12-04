@@ -147,6 +147,63 @@ export function daikinResumo(devices) {
     return { id: d._id || d.id, modelo: d.deviceModel || '', online: Boolean(v(d.isCloudConnectionUp)), unidades: mps };
   });
 }
+// ---------- GoodWe (SEMS Portal) ----------
+// O SEMS não tem uma API oficial aberta: usa-se a mesma ligação da app SEMS, com a conta de instalador da ENAT
+// (SEMS_USER e SEMS_PASSWORD, variáveis secretas do Netlify). Cada instalação aparece se estiver na conta da ENAT.
+const SEMS_LOGIN = 'https://www.semsportal.com/api/v2/Common/CrossLogin';
+const SEMS_BASE = { version: 'v2.1.0', client: 'ios', language: 'en' };
+const SEMS_ID = /^[A-Za-z0-9-]{8,64}$/;
+async function semsPost(url, token, body, fetcher) {
+  const r = await fetcher(url, { method: 'POST', headers: { 'content-type': 'application/json', Token: JSON.stringify(token) }, body: JSON.stringify(body || {}) });
+  return r.json().catch(() => ({}));
+}
+async function semsLogin(store, fetcher, novo = false) {
+  const user = process.env.SEMS_USER, pwd = process.env.SEMS_PASSWORD;
+  if (!user || !pwd) throw Object.assign(new Error('A ligação ao SEMS Portal ainda não está configurada.'), { status: 503 });
+  if (!novo) { const c = await store.get('sems-token', { type: 'json' }).catch(() => null); if (c && c.exp > Date.now() && c.token) return c; }
+  const j = await semsPost(SEMS_LOGIN, SEMS_BASE, { account: user, pwd }, fetcher);
+  if (j.hasError || !j.data?.token) throw Object.assign(new Error(/password|account|user/i.test(j.msg || '') ? 'O SEMS Portal não aceitou o utilizador ou a palavra-passe da ENAT.' : 'Não foi possível entrar no SEMS Portal.'), { status: 502 });
+  const c = { token: { ...SEMS_BASE, ...j.data }, api: String(j.api || 'https://eu.semsportal.com/api/').replace(/\/?$/, '/'), exp: Date.now() + 3 * 3600e3 };
+  await store.setJSON('sems-token', c);
+  return c;
+}
+async function sems(store, path, body, { fetcher = fetch } = {}) {
+  for (const novo of [false, true]) {
+    const c = await semsLogin(store, fetcher, novo);
+    const j = await semsPost(c.api + path, c.token, body, fetcher);
+    if (!j.hasError && (j.code === 0 || j.code === '0')) return j.data ?? null;
+    if (!novo && (j.code === 100001 || j.code === 100002 || /auth|token|log ?in|expired/i.test(j.msg || ''))) continue;
+    throw Object.assign(new Error(j.msg ? 'SEMS Portal: ' + j.msg : 'O SEMS Portal não respondeu.'), { status: 502 });
+  }
+}
+const semsNum = (x) => { const n = parseFloat(String(x ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+// Instalações visíveis na conta da ENAT.
+export async function semsInstalacoes(store, opts = {}) {
+  const tentativas = [['PowerStationMonitor/QueryPowerStationMonitor', { powerstation_id: '', key: '', orderby: '', powerstation_type: '', powerstation_status: '', page_index: 1, page_size: 100, adcode: '', org_id: '', condition: '' }], ['v2/HistoryData/QueryPowerStationByHistory', {}]];
+  let erro;
+  for (const [p, b] of tentativas) {
+    try {
+      const d = await sems(store, p, b, opts), l = Array.isArray(d) ? d : d?.list || [];
+      if (l.length) return l.map((s) => ({ id: String(s.powerstation_id || s.id || ''), nome: String(s.stationname || s.powerstation_name || s.name || ''), morada: String(s.location || s.address || ''), kw: semsNum(s.capacity) })).filter((s) => s.id);
+    } catch (e) { erro = e; }
+  }
+  if (erro && erro.status === 503) throw erro;
+  return [];
+}
+// Resumo do que interessa ao técnico: potência agora, energia de hoje e total, bateria, rede e casa, inversores e avarias.
+export function semsResumo(d) {
+  const info = d?.info || {}, kpi = d?.kpi || {}, pf = d?.powerflow || {}, inv = Array.isArray(d?.inverter) ? d.inverter : [];
+  const est = { '-1': 'Offline', 0: 'À espera', 1: 'A produzir', 2: 'Avaria' };
+  return {
+    nome: info.stationname || '', morada: info.address || '', kw: semsNum(info.capacity), estado: est[String(info.status)] ?? '', atualizado: info.time || '',
+    agoraW: semsNum(kpi.pac), hojeKwh: semsNum(kpi.power), mesKwh: semsNum(kpi.month_generation), totalKwh: semsNum(kpi.total_power),
+    fluxo: pf && Object.keys(pf).length ? { pv: pf.pv || '', casa: pf.load || '', rede: pf.grid || '', bateria: pf.bettery || pf.battery || '', soc: semsNum(pf.soc), redeSentido: pf.gridStatus, bateriaSentido: pf.betteryStatus } : null,
+    soc: semsNum(d?.soc?.power ?? pf.soc),
+    inversores: inv.map((x) => ({ sn: String(x.sn || ''), nome: String(x.name || x.type || ''), estado: est[String(x.status)] ?? String(x.statusText || ''), potenciaW: semsNum(x.out_pac ?? x.pac), hojeKwh: semsNum(x.eday), totalKwh: semsNum(x.etotal), temp: semsNum(x.tempperature ?? x.temperature), avaria: String(x.invert_full?.warning || x.warning || '').trim() })),
+  };
+}
+async function semsDetalhe(store, id, opts) { return sems(store, 'v2/PowerStation/GetMonitorDetailByPowerstationId', { powerStationId: id }, opts); }
+
 const pagina = (titulo, texto) => new Response(`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>body{font-family:system-ui,sans-serif;background:#f4f7f2;color:#1d2b1f;margin:0;display:grid;place-items:center;min-height:100vh;padding:16px}main{background:#fff;border-radius:16px;padding:28px;max-width:420px;box-shadow:0 6px 24px rgba(0,0,0,.08);text-align:center}h1{font-size:1.3rem;color:#2f7d32}</style><main><h1>${titulo}</h1><p>${texto}</p><p><small>ENAT Ponte de Lima</small></p></main></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
 // Rotas públicas (sem sessão da app): /api/daikin/ligar?s=… leva o cliente à Daikin; /api/daikin/retorno recebe a autorização.
@@ -175,7 +232,21 @@ export async function handleDaikinPublico(req, path, store, opts = {}) {
 export async function handleRemoto(req, path, store, opts = {}) {
   const u = new URL(req.url), q = (k) => u.searchParams.get(k) || '';
   try {
-    if (path === 'remoto/config') return json(200, { alpha: Boolean(process.env.ALPHAESS_APP_ID && process.env.ALPHAESS_APP_SECRET), tuya: Boolean(process.env.TUYA_ACCESS_ID && process.env.TUYA_ACCESS_SECRET), daikin: Boolean(process.env.DAIKIN_CLIENT_ID && process.env.DAIKIN_CLIENT_SECRET) });
+    if (path === 'remoto/config') return json(200, { alpha: Boolean(process.env.ALPHAESS_APP_ID && process.env.ALPHAESS_APP_SECRET), tuya: Boolean(process.env.TUYA_ACCESS_ID && process.env.TUYA_ACCESS_SECRET), daikin: Boolean(process.env.DAIKIN_CLIENT_ID && process.env.DAIKIN_CLIENT_SECRET), sems: Boolean(process.env.SEMS_USER && process.env.SEMS_PASSWORD) });
+    // GoodWe (SEMS Portal): lista das instalações da ENAT e estado de uma, encontrada pelo número de série do inversor.
+    if (path === 'remoto/sems/instalacoes') return json(200, { instalacoes: await semsInstalacoes(store, opts) });
+    if (path === 'remoto/sems/estado') {
+      let id = q('id').trim();const sn = q('sn').trim().toUpperCase();
+      if (id && !SEMS_ID.test(id)) return json(400, { error: 'Instalação inválida.' });
+      if (!id && !SN.test(sn)) return json(400, { error: 'Preencha o número de série do inversor.' });
+      if (!id) id = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id || '';
+      if (!id) {
+        const l = await semsInstalacoes(store, opts);
+        for (const s of l) { const d = await semsDetalhe(store, s.id, opts).catch(() => null); if ((d?.inverter || []).some((x) => String(x.sn || '').toUpperCase() === sn)) { id = s.id; await store.setJSON('sems-sn-' + sn, { id }); return json(200, { id, ...semsResumo(d), at: Date.now() }); } }
+        return json(404, { error: 'Não encontrei este número de série nas instalações da conta da ENAT no SEMS. Escolha a instalação na lista.', instalacoes: l });
+      }
+      return json(200, { id, ...semsResumo(await semsDetalhe(store, id, opts)), at: Date.now() });
+    }
     // AlphaESS: associar um sistema à ENAT (SN + CheckCode) e ver o estado.
     // Passo 1: a AlphaESS envia um código de verificação para o email da conta onde o sistema está registado.
     if (path === 'remoto/alpha/codigo' && req.method === 'POST') {

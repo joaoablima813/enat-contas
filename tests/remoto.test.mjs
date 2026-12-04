@@ -14,9 +14,9 @@ test('AlphaESS: SHA-512 signature of appId + secret + timestamp in seconds', () 
   assert.equal(h.appId, 'alpha1');
 });
 
-test('remote access without keys says it is not configured yet', env({ ALPHAESS_APP_ID: '', ALPHAESS_APP_SECRET: '', TUYA_ACCESS_ID: '', TUYA_ACCESS_SECRET: '', DAIKIN_CLIENT_ID: '', DAIKIN_CLIENT_SECRET: '' }, async () => {
+test('remote access without keys says it is not configured yet', env({ ALPHAESS_APP_ID: '', ALPHAESS_APP_SECRET: '', TUYA_ACCESS_ID: '', TUYA_ACCESS_SECRET: '', DAIKIN_CLIENT_ID: '', DAIKIN_CLIENT_SECRET: '', SEMS_USER: '', SEMS_PASSWORD: '' }, async () => {
   const c = await (await handleRemoto(req('remoto/config'), 'remoto/config', blobs())).json();
-  assert.deepEqual(c, { alpha: false, tuya: false, daikin: false });
+  assert.deepEqual(c, { alpha: false, tuya: false, daikin: false, sems: false });
   const r = await handleRemoto(req('remoto/alpha/estado?sn=AL123456'), 'remoto/alpha/estado', blobs());
   assert.equal(r.status, 503);assert.match((await r.json()).error, /ainda não está configurada/);
 }));
@@ -149,4 +149,23 @@ test('AlphaESS: energy of a day, read and change the battery charge/discharge sc
   assert.deepEqual(JSON.parse(sent[2]), { sysSn: 'AL1234', batHighCap: 90, gridCharge: 1, timeChaf1: '02:00', timeChae1: '05:30', timeChaf2: '00:00', timeChae2: '00:00' });
   for (const bad of [{ ...ok, timeChaf1: '02:10' }, { ...ok, batHighCap: 120 }, { ...ok, tipo: 'outro' }, { ...ok, gridCharge: 2 }])
     assert.equal((await handleRemoto(req('remoto/alpha/config', bad), 'remoto/alpha/config', blobs(), { fetcher })).status, 400);
+}));
+
+test('GoodWe SEMS: logs in once, finds the installation by inverter SN, remembers it and summarises the data', env({ SEMS_USER: 'enat', SEMS_PASSWORD: 'x' }, async () => {
+  const store = blobs(), calls = [];
+  const fetcher = async (url, o) => { calls.push([url, JSON.parse(o.body), JSON.parse(o.headers.Token)]);
+    const res = url.includes('CrossLogin') ? { hasError: false, code: 0, data: { uid: 'u', token: 'TK', timestamp: 1 }, api: 'https://eu.semsportal.com/api/' }
+      : url.includes('QueryPowerStationMonitor') ? { code: 0, data: { list: [{ powerstation_id: 'aaaaaaaa-1', stationname: 'Outro' }, { powerstation_id: 'bbbbbbbb-2', stationname: 'Casa Silva', capacity: '6' }] } }
+      : JSON.parse(o.body).powerStationId === 'bbbbbbbb-2' ? { code: 0, data: { info: { stationname: 'Casa Silva', status: 1 }, kpi: { pac: 3200, power: 12.5, total_power: 4000 }, inverter: [{ sn: '5048KETU1234', name: 'GW5048', status: 1, out_pac: 3200, eday: 12.5, invert_full: { warning: '' } }], powerflow: { pv: '3200(W)', load: '800(W)', grid: '2400(W)', soc: 80 } } }
+      : { code: 0, data: { inverter: [{ sn: 'OUTRO' }] } };
+    return { json: async () => res }; };
+  const j = await (await handleRemoto(req('remoto/sems/estado?sn=5048ketu1234'), 'remoto/sems/estado', store, { fetcher })).json();
+  assert.equal(j.id, 'bbbbbbbb-2');assert.equal(j.estado, 'A produzir');assert.equal(j.agoraW, 3200);assert.equal(j.hojeKwh, 12.5);assert.equal(j.fluxo.casa, '800(W)');assert.equal(j.inversores[0].sn, '5048KETU1234');
+  assert.equal(calls.filter((c) => c[0].includes('CrossLogin')).length, 1);
+  assert.equal(calls.find((c) => c[0].includes('GetMonitor'))[2].token, 'TK');
+  calls.length = 0;
+  await handleRemoto(req('remoto/sems/estado?sn=5048KETU1234'), 'remoto/sems/estado', store, { fetcher });
+  assert.deepEqual(calls.map((c) => c[0].replace('https://eu.semsportal.com/api/', '')), ['v2/PowerStation/GetMonitorDetailByPowerstationId']);
+  const nf = await handleRemoto(req('remoto/sems/estado?sn=NAOEXISTE1'), 'remoto/sems/estado', store, { fetcher });
+  assert.equal(nf.status, 404);assert.equal((await nf.json()).instalacoes.length, 2);
 }));

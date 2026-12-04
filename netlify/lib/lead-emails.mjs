@@ -46,11 +46,11 @@ export async function emailsDoCliente(email, { limite = 30, imap } = {}) {
           const mid = p.messageId || pasta + '|' + m.uid;
           if (vistos.has(mid)) continue;
           vistos.add(mid);
-          const texto = limparTexto(p.text || '');
+          const texto = limparTexto(p.text || (p.html ? (await import('./extratos.mjs')).htmlTexto(p.html) : ''));
           emails.push({
             id: tipo + '-' + pasta + '-' + m.uid, pasta, tipo, data: (m.internalDate || p.date || new Date()).toISOString(),
             assunto: String(p.subject || '(sem assunto)').slice(0, 300), texto,
-            anexos: (p.attachments || []).filter((a) => !a.related).map((a) => String(a.filename || 'anexo')).slice(0, 10),
+            anexos: (p.attachments || []).filter((a) => !a.related).map((a) => String(a.filename || 'anexo')).slice(0, 10), pasta, uid: m.uid,
           });
         }
       } finally { lock.release(); }
@@ -67,4 +67,29 @@ export async function handleLeadEmails(req) {
   if (!okEmail(email)) return Response.json({ error: 'Email do cliente inválido.' }, { status: 400 });
   try { return Response.json(await emailsDoCliente(email), { headers: { 'cache-control': 'no-store' } }); }
   catch (e) { console.error('emails do cliente', e?.code || e?.message); return Response.json({ error: 'Não foi possível ler a caixa de email.' }, { status: 502 }); }
+}
+
+// GET /api/email/anexo?pasta=INBOX&uid=123&i=0 — abre um anexo de um email.
+export async function handleEmailAnexo(req) {
+  const u = new URL(req.url), pasta = String(u.searchParams.get('pasta') || ''), uid = Number(u.searchParams.get('uid')), i = Number(u.searchParams.get('i') || 0);
+  if (!pasta || pasta.length > 200 || !Number.isInteger(uid) || uid < 1 || !Number.isInteger(i) || i < 0) return Response.json({ error: 'Pedido inválido.' }, { status: 400 });
+  const pass = process.env.SMTP_PASSWORD;
+  if (!pass) return Response.json({ error: 'O email não está configurado.' }, { status: 503 });
+  const { ImapFlow } = await import('imapflow');
+  const { simpleParser } = await import('mailparser');
+  const port = Number(process.env.IMAP_PORT || 993);
+  const client = new ImapFlow({ host: process.env.IMAP_HOST || process.env.SMTP_HOST || 'mail.enat.pt', port, secure: port === 993, auth: { user: process.env.SMTP_USER || 'pontedelima@enat.pt', pass }, logger: false, connectionTimeout: 15000, greetingTimeout: 15000 });
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(pasta);
+    try {
+      const m = await client.fetchOne(String(uid), { source: true }, { uid: true });
+      if (!m?.source) return Response.json({ error: 'Email não encontrado.' }, { status: 404 });
+      const a = ((await simpleParser(m.source)).attachments || []).filter((x) => !x.related)[i];
+      if (!a) return Response.json({ error: 'Anexo não encontrado.' }, { status: 404 });
+      const nome = String(a.filename || 'anexo').replace(/[^\w .()-]/g, '_');
+      return new Response(a.content, { headers: { 'content-type': a.contentType || 'application/octet-stream', 'content-disposition': `inline; filename="${nome}"`, 'cache-control': 'private, no-store' } });
+    } finally { lock.release(); }
+  } catch (e) { console.error('anexo email', e?.code || e?.message); return Response.json({ error: 'Não foi possível abrir o anexo.' }, { status: 502 }); }
+  finally { await client.logout().catch(() => client.close()); }
 }

@@ -24,7 +24,7 @@ function leadEmailsHtml(l){
  const k=email.toLowerCase(),c=LE[k];
  if(!c||(!c.loading&&Date.now()-c.t>3*60e3))leFetch(email);
  const lista=!c||c.loading&&!c.emails?'<div class="empty">A procurar emails…</div>':c.err?`<div class="empty">${esc(c.err)}</div>`:c.configurado===false?'<div class="empty">A caixa de email ainda não está ligada à app.</div>':!c.emails.length?'<div class="empty">Sem emails enviados ou recebidos deste cliente.</div>':
-  c.emails.map(m=>{const open=LE_OPEN.has(m.id),env=m.tipo==='enviado';return`<div class="le-mail${open?' open':''}"><button type="button" class="row le-row" data-le="open" data-id="${esc(m.id)}"><div class="av le-${env?'env':'rec'}">${env?'↗':'↙'}</div><div class="rt"><b>${esc(m.assunto)}</b><span>${env?'Enviado':'Recebido'} · ${esc(leDia(m.data))}${m.anexos&&m.anexos.length?' · 📎 '+m.anexos.length:''}</span>${open?'':`<span class="le-prev">${esc(String(m.texto||'').replace(/\s+/g,' ').slice(0,110))}</span>`}</div></button>${open?`<div class="le-body">${esc(m.texto||'(sem texto)')}${m.anexos&&m.anexos.length?`<p class="note">Anexos: ${m.anexos.map(esc).join(', ')}</p>`:''}</div>`:''}</div>`}).join('');
+  c.emails.map(m=>{const open=LE_OPEN.has(m.id),env=m.tipo==='enviado';return`<div class="le-mail${open?' open':''}"><button type="button" class="row le-row" data-le="open" data-id="${esc(m.id)}"><div class="av le-${env?'env':'rec'}">${env?'↗':'↙'}</div><div class="rt"><b>${esc(m.assunto)}</b><span>${env?'Enviado':'Recebido'} · ${esc(leDia(m.data))}${m.anexos&&m.anexos.length?' · 📎 '+m.anexos.length:''}</span>${open?'':`<span class="le-prev">${esc(String(m.texto||'').replace(/\s+/g,' ').slice(0,110))}</span>`}</div></button>${open?`<div class="le-body">${esc(m.texto||'(sem texto)')}${m.anexos&&m.anexos.length?`<p class="note">Anexos: ${m.anexos.map((n,i)=>m.uid?`<button type="button" class="link" data-le-ax="${i}" data-p="${esc(m.pasta)}" data-u="${m.uid}">📎 ${esc(n)}</button>`:esc(n)).join(' ')}</p>`:''}</div>`:''}</div>`}).join('');
  const n=c&&c.emails?c.emails.length:0;
  return`<h2>Emails${n?' ('+n+')':''} <button type="button" class="le-ref" data-le="ref" data-id="${esc(email)}">atualizar</button></h2><p class="note">Emails enviados e recebidos de ${esc(email)}, incluindo os escritos no Outlook. Toque num email para ler.</p><div class="grp le-list">${lista}</div>`;
 }
@@ -47,3 +47,8 @@ document.addEventListener('click',e=>{
  if(b.dataset.le==='open'){LE_OPEN.has(b.dataset.id)?LE_OPEN.delete(b.dataset.id):LE_OPEN.add(b.dataset.id);render()}
  else if(b.dataset.le==='ref'){delete LE[b.dataset.id.toLowerCase()];render()}
 },true);
+
+// Abrir um anexo de um email (PDF, fotos…).
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-le-ax]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();
+ const w=window.open('','_blank');
+ try{const r=await API('email/anexo?pasta='+encodeURIComponent(b.dataset.p)+'&uid='+b.dataset.u+'&i='+b.dataset.leAx);if(!r.ok)throw 0;const u=URL.createObjectURL(await r.blob());if(w)w.location=u;else location.href=u}catch(err){if(w)w.close();alert('Não foi possível abrir o anexo.')}});

@@ -141,6 +141,14 @@ export default async (req) => {
     const { handleEmpresa } = await import('../lib/empresa.mjs');
     return handleEmpresa(req, path, store);
   }
+  if (path === 'extratos' || path.startsWith('extratos/')) {
+    const { handleExtratos } = await import('../lib/extratos.mjs');
+    return handleExtratos(req, path, store);
+  }
+  if (path === 'email/anexo' && req.method === 'GET') {
+    const { handleEmailAnexo } = await import('../lib/lead-emails.mjs');
+    return handleEmailAnexo(req);
+  }
   if (path === 'tickets' || path.startsWith('tickets/')) {
     const { handleTickets } = await import('../lib/tickets.mjs');
     return handleTickets(req, path, store);

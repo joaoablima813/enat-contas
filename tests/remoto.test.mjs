@@ -159,9 +159,9 @@ test('GoodWe SEMS+: logs in once (hashed password, signature), finds the install
     if (url.includes('cross-login')) return { json: async () => ({ code: '00000', data: { uid: 'u', token: 'TK', timestamp: 1, client: 'semsPlusWeb', api: 'https://eu-gateway.semsportal.com/web/sems' } }) };
     if (p.startsWith('/sems-plant/api/portal/stations/page')) return ok({ total: 2, current: 1, dataList: [{ id: 'aaaaaaaa-1', stationName: 'Outro' }, { id: 'bbbbbbbb-2', stationName: 'Casa Silva' }] });
     if (p.includes('all-status')) return ok({ deviceDetailList: [{ deviceType: 'INVERTER', statusDetailList: [{ status: 1, snList: [p.includes('bbbbbbbb-2') ? '5048KETU1234' : 'OUTRO123'], detailMap: {} }] }] });
-    if (p.includes('/flow')) return ok({ pSystem: 3.2, pConsum: 0.8, pGrid: 2.4, soc: 80 });
-    if (p.includes('/telemetry')) return ok([{ factors: [{ code: 'pAc', value: '3.2' }, { code: 'Temperature', value: '41.5' }] }]);
-    if (p.includes('/telecounting')) return ok({ telecounting_today: [{ code: 'proPvStatsToday', value: '12.5' }], telecounting_lifetime: [{ code: 'proPvStatsTotal', value: '4000' }] });
+    if (p.includes('/flow')) return ok({ name: 'Casa Silva', pSystem: 3.2, pConsum: 0.8, pGrid: 2.4, soc: 80 });
+    if (p.includes('/telemetry')) return ok([{ code: 'system', factors: [{ code: 'Temperature', data: '41.5', unit: '℃' }] }, { code: 'ac', factors: [{ code: 'pAc', data: '3.2', unit: 'kW' }] }]);
+    if (p.includes('/telecounting')) return ok([{ code: 'telecounting_today', factors: [{ code: 'proPvStatsToday', data: '12.5' }] }, { code: 'telecounting_lifetime', factors: [{ code: 'proPvStatsTotal', data: '4000' }] }]);
     return ok(null); };
   const j = await (await handleRemoto(req('remoto/sems/estado?sn=5048ketu1234'), 'remoto/sems/estado', store, { fetcher })).json();
   assert.equal(j.id, 'bbbbbbbb-2');assert.equal(j.nome, 'Casa Silva');assert.equal(j.estado, 'A produzir');assert.equal(j.agoraW, 3200);assert.equal(j.hojeKwh, 12.5);assert.equal(j.totalKwh, 4000);

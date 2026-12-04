@@ -87,7 +87,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-ped]');if(!b||!leadDraft)return;const ch=b.dataset.ped;
  if(['copy','abrir','novo','msg','anexo'].includes(ch)){await pedAction(b,ch);return}
  // A janela tem de abrir já no toque (o Safari bloqueia janelas abertas depois de esperar pela rede).
- const win=ch==='whatsapp'?window.open('','_blank'):null;
+ const pc=typeof waPC==='function'&&waPC(),win=ch==='whatsapp'&&!pc?window.open('','_blank'):null;
  PED_BUSY=true;PED_MSG='A preparar o link…';render();
  try{
   const l=leadSave();
@@ -95,7 +95,7 @@ document.addEventListener('click',async e=>{
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Não foi possível criar o link.');
   const text=pedText(l,j.url);
   if(ch==='whatsapp'&&typeof leadWaMark==='function')leadWaMark(l.contact,'Link do pedido de orçamento');
-  if(ch==='whatsapp'){let href='https://wa.me/'+waTel(l.contact)+'?text='+encodeURIComponent(text);if(typeof waComLink==='function')href=waComLink(href);win?win.location.href=href:window.open(href,'_blank')}
+  if(ch==='whatsapp'){const href='https://wa.me/'+waTel(l.contact)+'?text='+encodeURIComponent(text);if(pc&&typeof waPronto==='function')waPronto(text,'https://wa.me/'+waTel(l.contact));else win?win.location.href=href:window.open(href,'_blank')}
   else location.href='mailto:'+encodeURIComponent(l.email.trim())+'?subject='+encodeURIComponent('O seu pedido de orçamento · Enat - Ponte de Lima')+'&body='+encodeURIComponent(text);
   const saved=(S.leads||[]).find(x=>x.id===l.id);saved.pedido={...(saved.pedido||{}),token:j.token,sent:Date.now()};
   if(saved.stage==='nova')saved.stage='contacto';

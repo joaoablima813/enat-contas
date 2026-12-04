@@ -46,10 +46,20 @@ function leadWaHtml(l){
 const waPC=()=>!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
 function waComLink(href){
  try{const u=new URL(href),t=u.searchParams.get('text')||'';if(!waPC()||!t.includes('https://'))return href;
-  navigator.clipboard.writeText(t).catch(()=>{});u.search='';waAviso();return u.href}catch(e){return href}
+  u.search='';waCopiar(t,u.href,true);return u.href}catch(e){return href}
 }
-function waAviso(){let d=document.getElementById('wa-aviso');if(!d){d=document.createElement('div');d.id='wa-aviso';d.setAttribute('role','status');d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:min(520px,calc(100vw - 32px));background:#1d5427;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;line-height:1.4';document.body.appendChild(d)}
- d.textContent='Mensagem copiada. Na conversa do WhatsApp, cole com Ctrl+V, espere que apareça a imagem do link e envie.';clearTimeout(d._t);d._t=setTimeout(()=>d.remove(),12000)}
+// Copia a mensagem. Se o navegador não deixar (ex.: a janela perdeu o foco), mostra um botão: com o toque, copia sempre.
+function waCopiar(texto,abrir,jaAberto){
+ const ok=()=>waAviso('Mensagem copiada. Na conversa do WhatsApp, cole com Ctrl+V, espere que apareça a imagem do link e envie.');
+ const falhou=()=>waAviso('Falta copiar a mensagem.',{rotulo:jaAberto?'Copiar mensagem':'Copiar mensagem e abrir o WhatsApp',acao:()=>navigator.clipboard.writeText(texto).then(()=>{ok();if(!jaAberto)window.open(abrir,'_blank')},()=>waAviso('Não foi possível copiar. Selecione a mensagem na app e copie com Ctrl+C.'))});
+ try{navigator.clipboard.writeText(texto).then(ok,falhou)}catch(e){falhou()}
+}
+// No computador, quando o link só fica pronto depois de esperar pelo servidor: um toque para copiar e abrir o WhatsApp.
+function waPronto(texto,abrir){waAviso('Link pronto.',{rotulo:'Copiar mensagem e abrir o WhatsApp',acao:()=>navigator.clipboard.writeText(texto).then(()=>{waAviso('Mensagem copiada. Na conversa do WhatsApp, cole com Ctrl+V, espere que apareça a imagem do link e envie.');window.open(abrir,'_blank')},()=>waAviso('Não foi possível copiar. Tente outra vez.'))})}
+function waAviso(txt,bt){let d=document.getElementById('wa-aviso');if(!d){d=document.createElement('div');d.id='wa-aviso';d.setAttribute('role','status');d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:min(520px,calc(100vw - 32px));background:#1d5427;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;line-height:1.4';document.body.appendChild(d)}
+ d.textContent=txt;clearTimeout(d._t);
+ if(bt){const b=document.createElement('button');b.type='button';b.textContent=bt.rotulo;b.style.cssText='display:block;margin-top:10px;width:100%;padding:10px 14px;border:0;border-radius:10px;background:#fff;color:#1d5427;font-weight:700;font-size:15px;cursor:pointer';b.onclick=ev=>{ev.stopPropagation();bt.acao()};d.appendChild(b);d._t=setTimeout(()=>d.remove(),60000)}
+ else d._t=setTimeout(()=>d.remove(),12000)}
 // Qualquer link wa.me clicado na app (propostas, pedidos, leads, obras…) conta para a lead com esse número.
 document.addEventListener('click',e=>{
  const a=e.target.closest&&e.target.closest('a[href*="wa.me/"]');if(a){const m=a.getAttribute('href').match(/wa\.me\/(\d+)/);if(m)leadWaMark(m[1],a.dataset.waWhat||(a.closest('.q-wa')||a.classList.contains('q-wa-open')?'Proposta':'Mensagem'));const h=waComLink(a.href);if(h!==a.href){e.preventDefault();e.stopImmediatePropagation();window.open(h,'_blank');return}}

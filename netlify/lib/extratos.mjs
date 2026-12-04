@@ -20,6 +20,13 @@ const COLEGAS = /mario\.duarte@|s[oó]nia/i;
 const fornDe = (t) => FORN.find((f) => f.re.test(String(t || ''))) || null;
 const sha = (b) => createHash('sha1').update(b).digest('hex');
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
+// Mesma fatura? Decide o número: «FT 2026/355», «FT2026/355», «2026/355», «FT A/355» e «355» comparam-se pela série, ano e número.
+// Sem ano num dos lados, só é a mesma se o valor (ou a data) também bater, para não juntar faturas diferentes.
+const numPartes = (n) => { const s = String(n || '').toUpperCase().replace(/\s+/g, ''); const m = s.match(/^([A-Z]*)?.*?(?:(\d{4})\/)?0*(\d+)$/) || []; return { s, tipo: (s.match(/^(FT|FR|FS|FA|VD|NC|ND|RC|RG|REC)/) || [])[1] || '', ano: m[2] || (s.match(/(20\d{2})/) || [])[1] || '', n: m[3] || '' }; };
+const mesmaFatura = (a, b) => { const x = numPartes(a.numero), y = numPartes(b.numero); if (!x.n || !y.n) return false; if (x.s === y.s) return true; if (x.n !== y.n) return false;
+  if (x.tipo && y.tipo && x.tipo !== y.tipo) return false; if (x.ano && y.ano) return x.ano === y.ano;
+  const ta = Number(a.total), tb = Number(b.total); if (a.total != null && b.total != null && Number.isFinite(ta) && Number.isFinite(tb)) return Math.abs(ta - tb) <= 0.05; return !!a.data && a.data === b.data; };
+export { mesmaFatura, numPartes };
 export const numKey = (n) => String(n || '').toUpperCase().replace(/\s+/g, '').replace(/^(FT|FR|FS|RC|RG|NC|ND)([A-Z]*)(\d{4}\/)/, '$1$2$3');
 
 export function htmlTexto(h) {
@@ -191,27 +198,27 @@ export function contas(est) {
     const c = out[d.forn]; if (!c) continue;
     if (d.tipo === 'fatura' || d.tipo === 'fatura-recibo') {
       const k = numKey(d.numero);
-      const ja = k && c.faturas.find((x) => numKey(x.numero) === k);
+      const ja = c.faturas.find((x) => mesmaFatura(x, d)) || (!d.numero && d.total != null && c.faturas.find((x) => !x.numero && x.data === d.data && Math.abs((x.total || 0) - d.total) < 0.01));
       if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (ja.total == null) ja.total = d.total; continue; }
       c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo' });
-    } else if (d.tipo === 'recibo') { if (!c.recibos.some((r) => r.numero && numKey(r.numero) === numKey(d.numero))) c.recibos.push(d); }
-    else if (d.tipo === 'nota-credito') { if (!c.notas.some((r) => r.numero && numKey(r.numero) === numKey(d.numero))) c.notas.push(d); }
+    } else if (d.tipo === 'recibo') { if (!c.recibos.some((r) => mesmaFatura(r, d))) c.recibos.push(d); }
+    else if (d.tipo === 'nota-credito') { if (!c.notas.some((r) => mesmaFatura(r, d))) c.notas.push(d); }
     else if (d.tipo === 'extrato' && d.extrato) { if (!c.extrato || String(d.extrato.data) >= String(c.extrato.data)) c.extrato = { ...d.extrato, h: d.h, nome: d.nome }; }
   }
   for (const m of Object.values(est.emails || {})) if (m.forn && out[m.forn]) out[m.forn].emails.push({ data: m.data, assunto: m.assunto, de: m.deNome || m.de, estado: m.estado, nota: m.nota });
   for (const c of Object.values(out)) {
-    const ext = c.extrato, pend = new Set((ext?.pendentes || []).map((p) => numKey(p.numero)));
+    const ext = c.extrato, pendOf = (f) => (ext?.pendentes || []).find((p) => mesmaFatura({ numero: p.numero, total: p.valor, data: p.data }, f));
     // Faturas que só aparecem no extrato (pendentes) entram também na lista.
-    for (const p of ext?.pendentes || []) if (p.numero && !c.faturas.some((f) => numKey(f.numero) === numKey(p.numero))) c.faturas.push({ numero: p.numero, data: p.data, total: p.valor, soExtrato: true });
+    for (const p of ext?.pendentes || []) if (p.numero && !c.faturas.some((f) => mesmaFatura(f, { numero: p.numero, total: p.valor, data: p.data }))) c.faturas.push({ numero: p.numero, data: p.data, total: p.valor, soExtrato: true });
     for (const f of c.faturas) {
       const k = numKey(f.numero), man = est.manual?.[c.id + '|' + k];
-      const rec = c.recibos.find((r) => (r.liquida || []).some((x) => numKey(x.numero) === k));
+      const rec = c.recibos.find((r) => (r.liquida || []).some((x) => mesmaFatura({ numero: x.numero, total: x.valor }, f)));
       if (man) { f.pago = !!man.pago; f.pagoEm = man.em || null; f.como = 'marcada na app'; }
       else if (f.fr) { f.pago = true; f.pagoEm = f.data; f.como = 'fatura-recibo'; }
       else if (rec) { f.pago = true; f.pagoEm = rec.data; f.como = 'recibo ' + (rec.numero || ''); }
-      else if (ext && pend.size && String(ext.data) >= String(f.data || '')) { f.pago = !pend.has(k); f.pagoEm = f.pago ? null : null; f.como = f.pago ? 'não consta como pendente no extrato de ' + ext.data : 'pendente no extrato de ' + ext.data; }
+      else if (ext && (ext.pendentes || []).length && String(ext.data) >= String(f.data || '')) { f.pago = !pendOf(f); f.pagoEm = f.pago ? null : null; f.como = f.pago ? 'não consta como pendente no extrato de ' + ext.data : 'pendente no extrato de ' + ext.data; }
       else { f.pago = false; f.como = ''; }
-      const aberto = !f.pago ? (ext?.pendentes || []).find((p) => numKey(p.numero) === k)?.valor : null;
+      const aberto = !f.pago ? pendOf(f)?.valor : null;
       f.aberto = f.pago ? 0 : r2(Number(aberto ?? f.total) || 0);
       if (f.pago) c.pago += Number(f.total) || 0; else c.divida += f.aberto;
     }

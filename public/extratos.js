@@ -3,7 +3,12 @@
    Quando um recibo ou extrato mostra uma fatura paga, a fatura correspondente no separador «Faturas» passa também a paga. */
 const EXT={d:null,err:'',busy:false,open:'',msg:'',at:0,ver:{}};
 const EXT_RE={erges:/\berges\b|507718275|geotermia\s+sol/i,sanitop:/sanitop/i,l3w:/\bl3w\b|\bl3\s?w\b/i,sanipower:/sanipower/i,hipercooling:/hiper\s?cooling/i};
-const extKey=n=>String(n||'').toUpperCase().replace(/\s+/g,'');
+// Mesma fatura: regra igual à do servidor (série, ano e número; sem ano, confirma pelo valor ou pela data).
+const extPartes=(n)=> { const s = String(n || '').toUpperCase().replace(/\s+/g, ''); const m = s.match(/^([A-Z]*)?.*?(?:(\d{4})\/)?0*(\d+)$/) || []; return { s, tipo: (s.match(/^(FT|FR|FS|FA|VD|NC|ND|RC|RG|REC)/) || [])[1] || '', ano: m[2] || (s.match(/(20\d{2})/) || [])[1] || '', n: m[3] || '' }; };
+const extMesma=(a, b) => { const x = extPartes(a.numero), y = extPartes(b.numero); if (!x.n || !y.n) return false; if (x.s === y.s) return true; if (x.n !== y.n) return false;
+  if (x.tipo && y.tipo && x.tipo !== y.tipo) return false; if (x.ano && y.ano) return x.ano === y.ano;
+  const ta = Number(a.total), tb = Number(b.total); if (a.total != null && b.total != null && Number.isFinite(ta) && Number.isFinite(tb)) return Math.abs(ta - tb) <= 0.05; return !!a.data && a.data === b.data; };
+
 const extFornInv=v=>Object.keys(EXT_RE).find(k=>EXT_RE[k].test((v.store||'')+' '+(v.nif||'')));
 async function extLoad(force){
  if(!SESS()||EXT.busy||(!force&&Date.now()-EXT.at<60e3))return;EXT.at=Date.now();
@@ -28,8 +33,8 @@ async function extAtualizar(reiniciar){
 // Junta as faturas da app (separador Faturas) às dos emails e passa a pagas as que os recibos/extratos dão como pagas.
 function extContas(){
  const C=JSON.parse(JSON.stringify((EXT.d&&EXT.d.contas)||{}));
- for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k])continue;const c=C[k],n=extKey(v.number),tot=Number(fatTx(v).total)||0;
-  const f=n&&c.faturas.find(x=>extKey(x.numero)===n);
+ for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k])continue;const c=C[k],tot=Number(fatTx(v).total)||0;
+  const f=c.faturas.find(x=>!x.app&&extMesma(x,{numero:v.number,total:tot,data:v.date}));
   if(f){f.app=v.id;if(f.total==null)f.total=tot;if(fatPaga(v)&&!f.pago){f.pago=true;f.pagoEm=v.pagoEm||null;f.como='marcada como paga na app';f.aberto=0}}
   else c.faturas.push({numero:v.number||'(sem número)',data:v.date,total:tot,pago:fatPaga(v),pagoEm:v.pagoEm||null,como:'registada na app',aberto:fatPaga(v)?0:tot,app:v.id});
  }
@@ -38,7 +43,7 @@ function extContas(){
 }
 function extSyncApp(){
  const C=(EXT.d&&EXT.d.contas)||{};let mud=false;
- for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k]||fatPaga(v))continue;const f=C[k].faturas.find(x=>x.pago&&extKey(x.numero)===extKey(v.number));
+ for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k]||fatPaga(v))continue;const f=C[k].faturas.find(x=>x.pago&&extMesma(x,{numero:v.number,total:Number(fatTx(v).total)||0,data:v.date}));
   if(f&&f.como&&!/app/.test(f.como)){v.pago=1;v.pagoEm=f.pagoEm||new Date().toISOString().slice(0,10);mud=true}}
  if(mud)save();
 }

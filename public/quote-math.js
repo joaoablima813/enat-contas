@@ -4,7 +4,7 @@
     const rate=Number(q.vat)/100;
     const cost=round(q.lines.reduce((s,l)=>s+Number(l.value||0)*Number(l.quantity??1),0));
     const costVat=round(cost*(1+rate));
-    // The profit margin is added on top of the cost including VAT.
+    // Margin on the cost, then VAT: cost×(1+margin)×(1+VAT) — same total as applying VAT first.
     const total=round(costVat*(1+Number(q.margin||0)/100));
     const net=round(total/(1+rate));
     return {cost,costVat,net,vat:round(total-net),total,profit:round(net-cost),profitVat:round(total-costVat)};

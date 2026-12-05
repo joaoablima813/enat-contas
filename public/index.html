@@ -25,7 +25,7 @@ h2{font-size:20px;letter-spacing:-.01em;margin:26px 4px 10px;font-weight:700}
 .bar{display:flex;height:10px;border-radius:6px;overflow:hidden;gap:2px;margin:16px 0 8px;background:rgba(255,255,255,.12)}
 .bar i{display:block;height:100%}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;opacity:.8}.leg b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}
+.hero-por{margin:10px 0 0;font-size:13.5px;opacity:.85}.hero-por b{font-weight:700}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}
 .stats span{display:block;font-size:12px;opacity:.65}.stats b{font-size:15px;font-variant-numeric:tabular-nums}
 .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px}
 .acts.obra-acts{grid-template-columns:repeat(3,1fr)}
@@ -96,14 +96,14 @@ nav button.on{color:var(--blue)}
 <script src="/toc-invoice.js?v=20261109"></script>
 <script src="/toc.js?v=20261109b"></script>
 <script src="/solucoes.js?v=20261231"></script>
-<script src="/quotes.js?v=20270110"></script>
+<script src="/quotes.js?v=20261205a"></script>
 <script src="/empresa.js?v=20261230"></script>
 <script src="/portfolio.js?v=20270113"></script><script src="/instagram.js?v=20270115"></script>
 <script src="/anuncios.js?v=20261225"></script>
 <script src="/google-ads.js?v=20261228"></script><script src="/meta-ads.js?v=20261201b"></script>
 <script src="/equipamentos.js?v=20261204u"></script>
 <script src="/material.js?v=20261130"></script><script src="/stock.js?v=20261201d"></script><script src="/faturas.js?v=20261202a"></script><script src="/extratos.js?v=20261204b"></script>
-<script src="/dashboard.js?v=20261216"></script>
+<script src="/dashboard.js?v=20261205a"></script>
 <script src="/pedido-perguntas.js?v=20261130"></script>
 <script src="/pedido.js?v=20261204w"></script>
 <script src="/quote-ai.js?v=20270109"></script>
@@ -225,9 +225,16 @@ function calc(o){
  return{o,t,base,ivaLiq,fb,fi,ft,ftFull,fiFull,de,mo,mt,mi,rec,custo,lucro,pago,pagoFull:ftFull+de+mt,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
 }
 const all=()=>S.obras.map(calc);
+// Totais da empresa: só obras concluídas. As obras anteriores à app (sem faturas registadas) ficam só como histórico.
+const contaTot=o=>o.status==='concluida'&&!o.antiga;
+const allTot=()=>all().filter(c=>contaTot(c.o));
+// Movimentos que entram nos totais: os das obras que contam e os gerais (sem obra).
+const sTot=()=>{const ids=new Set(S.obras.filter(contaTot).map(o=>o.id)),fora=new Set(S.obras.filter(o=>!contaTot(o)).map(o=>o.id));return{...S,obras:S.obras.filter(contaTot),tx:S.tx.filter(x=>!x.obra||ids.has(x.obra)||!fora.has(x.obra))}};
+const semMaterial=c=>c.o.status==='concluida'&&!c.o.antiga&&!c.t.some(x=>x.type==='fatura')&&!(c.o.stk||[]).length;
 // Empresa: IVA e pagamentos das faturas inteiras (o material que ficou em stock também foi pago e deduz IVA).
 const sumC=a=>{const r=a.reduce((r,c)=>{for(const k of['base','ivaLiq','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec'])r[k]=(r[k]||0)+c[k];r.valor=(r.valor||0)+c.o.valor;return r},{});
- r.fiObras=r.fi||0;r.fi=r.fiFull||0;r.pago=r.pagoFull||0;r.ivaEst=(r.ivaLiq||0)-r.fi;r.caixa=(r.rec||0)-r.pago;return r};
+ for(const k of['base','ivaLiq','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec','valor'])r[k]=r[k]||0;
+ r.porRec=a.reduce((n,c)=>n+Math.max(0,c.porRec),0);r.fiObras=r.fi||0;r.fi=r.fiFull||0;r.pago=r.pagoFull||0;r.ivaEst=(r.ivaLiq||0)-r.fi;r.caixa=(r.rec||0)-r.pago;return r};
 const withBase=x=>{if(x.fx)return x;const r=x.type==='mao_obra'?(x.billing==='faturado'?23:0):x.type==='fatura'?x.rate:0;x.rate=r;x.base=x.total/(1+r/100);x.iva=x.total-x.base;return x};
 S.tx.forEach(withBase);
 let LAST=EnatSync.snap(S);
@@ -238,14 +245,14 @@ function hero(c,label){
  const seg=[[c.fb,'#6aa6ff','Materiais'],[c.mo+c.de,'#ffc45c','Mão de obra e despesas'],[Math.max(c.ivaEst,0),'#c9a4ff','IVA ao Estado'],[Math.max(c.lucro,0),'#4fe0a0','Lucro']];
  const tot=seg.reduce((a,x)=>a+x[0],0)||1;
  return`<section class="hero"><div class="l">${label}</div><div class="big ${c.lucro<0?'neg':''}">${eur(c.lucro)}</div>
- <div class="l">${c.valor?`${pc(c.base?c.lucro/c.base*100:0)} de margem · `:''}valor vendido ${eur(c.valor)} c/ IVA</div>
+ <div class="l">${(c.valor??c.o?.valor)?`${pc(c.base?c.lucro/c.base*100:0)} de margem · `:''}valor vendido ${eur((c.valor??c.o?.valor))} c/ IVA</div>
  <div class="bar" role="img" aria-label="Para onde vai o dinheiro cobrado">${seg.map(x=>`<i style="width:${x[0]/tot*100}%;background:${x[1]}"></i>`).join('')}</div>
  <div class="leg">${seg.map(x=>`<span><b style="background:${x[1]}"></b>${x[2]}</span>`).join('')}</div>
- <div class="stats"><div><span>Em caixa</span><b>${eur(c.caixa)}</b></div><div><span>Por receber</span><b>${eur(c.porRec)}</b></div><div><span>${c.ivaEst>=0?'IVA a entregar':'Crédito de IVA'}</span><b>${eur(Math.abs(c.ivaEst))}</b></div></div></section>`;
+ <div class="stats"><div><span>Em caixa</span><b>${eur(c.caixa)}</b></div><div><span>${c.ivaEst>=0?'Do Estado (IVA)':'Crédito de IVA'}</span><b>${eur(Math.abs(c.ivaEst))}</b></div><div><span>Teu (sem IVA)</span><b>${eur(c.caixa-c.ivaEst)}</b></div></div><p class="hero-por">Por receber dos clientes: <b>${eur(c.porRec)}</b></p></section>`;
 }
 const acts=o=>{const labels={recebimento:'Recebimentos',fatura:'Faturas',mao_obra:'Mão de obra'},sections={recebimento:'recebimentos',fatura:'faturas',mao_obra:'mao_obra'};
  return`<div class="acts${o?' obra-acts':''}">${(o?['recebimento','fatura','mao_obra']:['recebimento','fatura','despesa','mao_obra']).map(t=>`<button class="act" data-a="${o?'seg':'newtx'}" ${o?`data-id="${sections[t]}" aria-pressed="${V.seg===sections[t]}"`:`data-t="${t}"`}><i>${ic(t)}</i>${o?labels[t]:TY[t]}</button>`).join('')}</div>`};
-const obraRow=c=>`<div class="row" data-a="open" data-id="${esc(c.o.id)}"><div class="av">${esc(c.o.name[0])}</div><div class="rt"><b>${esc(c.o.name)}</b><span>${esc(c.o.client)} · ${STAT[c.o.status]}${c.o.status!=='orcamento'&&planOf(c).overdue>.005?' · <span class="neg">pagamento em atraso</span>':''}</span></div><div class="rr"><b>${sg(c.lucro)}</b><span>${pc(c.margem)}</span></div></div>`;
+const obraRow=c=>`<div class="row" data-a="open" data-id="${esc(c.o.id)}"><div class="av">${esc(c.o.name[0])}</div><div class="rt"><b>${esc(c.o.name)}</b><span>${esc(c.o.client)} · ${STAT[c.o.status]}${c.o.status!=='orcamento'&&planOf(c).overdue>.005?' · <span class="neg">pagamento em atraso</span>':''}${c.o.antiga?' · anterior à app':semMaterial(c)?' · <span class="neg">sem materiais registados</span>':''}</span></div><div class="rr"><b>${c.o.antiga?'—':sg(c.lucro)}</b><span>${c.o.antiga?'não conta':c.o.status==='concluida'?pc(c.margem):'por concluir'}</span></div></div>`;
 const txRow=(x,showObra)=>{const o=S.obras.find(o=>o.id===x.obra),inn=x.type==='recebimento';
  return`<div class="row" data-a="edittx" data-id="${x.id}"><div class="av">${ic(x.type)}</div><div class="rt"><b>${x.desc||TY[x.type]}</b><span>${[showObra&&o?o.name:'',x.topic,fd(x.date)].filter(Boolean).join(' · ')}</span></div><div class="rr"><b class="${inn?'pos':''}">${inn?'+':'−'}${eur(x.type==='fatura'?fatCt(x):x.total)}</b><span>${TY[x.type]}${x.type==='fatura'&&x.cb!=null?` · parte da obra (fatura ${eur(x.total)})`:x.type==='fatura'?` · IVA ${x.rate}%`:x.type==='mao_obra'?` · ${x.billing==='faturado'?'Faturado · IVA 23%':'Não faturado · Sem IVA'}`:''}</span></div></div>`};
 const kv=(l,v,cls='')=>`<div class="row kv ${cls}"><div class="rt">${l}</div><div class="rr"><b>${v}</b></div></div>`;
@@ -270,9 +277,9 @@ function globalRes(){
  return (out||'<div class="grp empty">Nada encontrado. Experimente outra palavra.</div>')+(quoteRows===null?'<p class="note">A carregar também os orçamentos…</p>':'');
 }
 function vHome(){
- ensureQuotes();const a=all(),c=sumC(a),late=lateList(),act=a.filter(x=>x.o.status==='em_curso'),ans=quoteUnread();
+ ensureQuotes();const a=all(),c=sumC(a.filter(x=>contaTot(x.o))),late=lateList(),act=a.filter(x=>x.o.status==='em_curso'),ans=quoteUnread();
  return`<h1>Início</h1><div class="sbar">${ic('search')}<input id="gq" type="search" value="${esc(V.gq||'')}" aria-label="Pesquisar em toda a app" placeholder="Procurar leads, obras, clientes, faturas, orçamentos" autocomplete="off"></div><div id="gres">${globalRes()}</div>
- <div id="homebody" ${V.gq?'hidden':''}>${typeof pushBanner==='function'?pushBanner():''}${typeof dashHtml==='function'?dashHtml():''}${hero(c,'Lucro previsto em todas as obras')}<button class="btn quick" data-a="quickscan">${ic('cam')}Anexar gasto ou fatura</button>${acts()}
+ <div id="homebody" ${V.gq?'hidden':''}>${typeof pushBanner==='function'?pushBanner():''}${typeof dashHtml==='function'?dashHtml():''}${hero(c,'Lucro das obras concluídas')}${(()=>{const ab=a.filter(x=>x.o.status!=='concluida'&&x.o.status!=='orcamento'&&!x.o.antiga),ant=a.filter(x=>x.o.antiga).length,sm=a.filter(semMaterial);return`<p class="note" style="margin:10px 6px 12px">Só entram as obras concluídas.${ab.length?` ${ab.length} obra${ab.length>1?'s':''} por concluir (recebido ${eur(ab.reduce((s,x)=>s+x.rec,0))}) entra${ab.length>1?'m':''} quando passar${ab.length>1?'em':''} a concluída${ab.length>1?'s':''}.`:''}${ant?` ${ant} obra${ant>1?'s':''} anterior${ant>1?'es':''} à app fica${ant>1?'m':''} só como histórico.`:''}</p>${sm.length?`<div class="q-card" style="border-color:var(--red,#d33)"><b>${sm.length} obra${sm.length>1?'s':''} concluída${sm.length>1?'s':''} sem materiais registados</b><p class="note">O lucro destas obras está inflacionado: ${sm.map(x=>esc(x.o.name)).join(', ')}. Registe as faturas, ou abra a obra e marque-a como anterior à app.</p></div>`:''}`})()}<button class="btn quick" data-a="quickscan">${ic('cam')}Anexar gasto ou fatura</button>${acts()}
   ${typeof pedidosNovosHtml==='function'?pedidosNovosHtml():''}${ans.length?`<h2>Respostas de clientes (${ans.length})</h2><div class="grp">${ans.map(quoteMiniRow).join('')}</div>`:''}
  ${late.length?`<h2>Pagamentos em atraso · ${eur(late.reduce((s,x)=>s+x.p.overdue,0))}</h2><div class="grp">${late.map(lateRow).join('')}</div>`:''}
  <div class="tiles">${[['cal','Calendário','cal'],['enc','Material','list'],['cli','Clientes','user'],['rel','Relatórios','chart'],['mov','Movimentos','list'],['def','Definições','gear']].map(([k,l,i])=>`<button class="tile" data-a="tab" data-id="${k}">${ic(i)}${l}</button>`).join('')}</div>
@@ -295,9 +302,9 @@ function vMov(){
  <div class="grp">${l.length?l.map(x=>txRow(x,1)).join(''):'<div class="empty">Nada por aqui. Use os atalhos do Início para registar.</div>'}</div>`;
 }
 function vIva(){
- const a=all(),c=sumC(a);
+ const a=allTot(),c=sumC(a);
  return`<h1>IVA</h1><div class="grp">${kv('IVA cobrado aos clientes',eur(c.ivaLiq))}${kv('IVA suportado nas faturas',eur(-c.fi))}${kv(c.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(c.ivaEst),'tot')}</div>
- <p class="note">Taxa aplicada aos valores das obras: ${S.vat}%. Mão de obra faturada inclui IVA a 23%, deduzido no acerto. Despesas e mão de obra não faturadas não deduzem IVA.</p>
+ <p class="note">Só obras concluídas (as anteriores à app não entram). Taxa aplicada aos valores das obras: ${S.vat}%. Mão de obra faturada inclui IVA a 23%, deduzido no acerto. Despesas e mão de obra não faturadas não deduzem IVA.</p>
  <h2>Por obra</h2><div class="grp">${a.map(x=>`<div class="row" data-a="open" data-id="${x.o.id}" data-s="iva"><div class="av">${x.o.name[0]}</div><div class="rt"><b>${x.o.name}</b><span>Cobrado ${eur(x.ivaLiq)} · deduzido ${eur(x.fi)}</span></div><div class="rr"><b>${eur(x.ivaEst)}</b><span>${x.ivaEst>=0?'a entregar':'crédito'}</span></div></div>`).join('')||'<div class="empty">Sem obras.</div>'}${Math.abs(c.fi-c.fiObras)>0.005?kv('IVA do material em stock (já deduzido)',eur(c.fi-c.fiObras)):''}</div>`;
 }
 // Plano de pagamentos da obra: cada prestação mostra se está paga, pendente ou em atraso.
@@ -328,7 +335,7 @@ function vObra(){
  else if(V.seg==='mov')body=`<div style="height:12px"></div><div class="grp">${c.t.length?srt(c.t).map(x=>txRow(x)).join(''):'<div class="empty">Sem movimentos nesta obra.</div>'}</div>`;
  else body=`<h2>Acerto de IVA</h2><div class="grp">${kv('IVA cobrado ao cliente',eur(c.ivaLiq))}${kv('IVA suportado nas faturas',eur(-c.fi))}${kv(c.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(c.ivaEst),'tot')}</div>
  <p class="note">Valor sem IVA da obra ${eur(c.base)}. Depois de pagar fornecedores e entregar o IVA, o líquido previsto é ${eur(c.lucro)}.</p>`;
- return`<button class="back" data-a="back">${ic('back')}Obras</button><h1 style="margin-top:2px">${esc(o.name)}</h1><div class="sub" style="margin:-8px 0 14px">${esc(o.client)} · ${STAT[o.status]}</div>${hero(c,'Lucro previsto da obra')}${acts(o.id)}
+ return`<button class="back" data-a="back">${ic('back')}Obras</button><h1 style="margin-top:2px">${esc(o.name)}</h1><div class="sub" style="margin:-8px 0 14px">${esc(o.client)} · ${STAT[o.status]}</div>${hero(c,o.status==='concluida'?'Lucro da obra':'Lucro previsto da obra')}${o.antiga?`<div class="q-card"><b>Obra anterior à app</b><p class="note">Não entra nos totais, na caixa nem no IVA: fica só como histórico.</p><button class="link" data-a="antiga" data-id="${esc(o.id)}">Voltar a contar nos totais</button></div>`:semMaterial(c)?`<div class="q-card" style="border-color:var(--red,#d33)"><b>Sem materiais registados</b><p class="note">Esta obra está concluída mas não tem faturas de material, por isso o lucro está inflacionado. Registe as faturas ou, se a obra é anterior à app, marque-a para não contar nos totais.</p><button class="btn alt" data-a="antiga" data-id="${esc(o.id)}">É anterior à app (não contar nos totais)</button></div>`:''}${acts(o.id)}
  <div class="seg obra-seg">${[['contas','Contas'],['equip','Equipamentos'+((o.eqs||[]).length?' ('+o.eqs.length+')':'')],['material','Material'+((o.material||[]).length?' ('+(o.material.filter(m=>m.estado==='chegou').length)+'/'+o.material.length+')':'')],['recebimentos','Recebimentos'],['faturas','Faturas'],['mao_obra','Mão de obra'],['mov','Movimentos'],['iva','IVA'],['fotos','Fotos']].map(([k,l])=>`<button class="${V.seg===k?'on':''}" data-a="seg" data-id="${k}">${l}</button>`).join('')}</div>${body}`;
 }
 
@@ -599,7 +606,8 @@ function sheet(){
   <label><span>Email</span><input data-k="email" type="email" inputmode="email" value="${esc(d.email)}" placeholder="cliente@exemplo.pt"></label>
   <label><span>NIF</span><input data-k="nif" inputmode="numeric" value="${esc(d.nif)}" placeholder="Opcional"></label>
   <label><span>Morada</span><input data-k="address" value="${esc(d.address)}" placeholder="Local da obra"></label>
-  <label><span>Conclusão</span><input type="date" data-k="done" value="${d.done||''}"></label></div>
+  <label><span>Conclusão</span><input type="date" data-k="done" value="${d.done||''}"></label>
+  <label class="row kv" style="gap:10px;align-items:center"><input type="checkbox" data-k="antiga" ${d.antiga?'checked':''}><span>Obra anterior à app (sem faturas registadas): não conta nos totais</span></label></div>
   <div class="sub" style="margin:14px 4px 6px">Plano de pagamentos</div>${(d.plano||[]).map((m,i)=>`<div class="fld plan-entry"><label><span>Prestação ${i+1}</span><input data-plan="${i}" data-field="desc" value="${esc(m.desc)}" placeholder="Ex.: Adjudicação"></label><label><span>Percentagem (%)</span><input data-plan="${i}" data-field="pct" inputmode="decimal" value="${esc(m.pct)}"></label><label><span>Vencimento</span><input type="date" data-plan="${i}" data-field="date" value="${esc(m.date)}"></label></div><button class="link neg" data-a="planrm" data-id="${i}">Remover prestação ${i+1}</button>`).join('')}<p class="note">${(d.plano||[]).length?`Soma: ${esc(r2((d.plano||[]).reduce((s,m)=>s+num(m.pct),0)))}% (tem de dar 100%). Sem data, a última prestação vence na conclusão da obra.`:'Sem plano de pagamentos.'}</p><button class="link" data-a="planadd">Adicionar prestação</button>${(d.plano||[]).length?'':'<button class="link" data-a="plan5050">Usar 50% na adjudicação e 50% na conclusão</button>'}
   <div class="sub" style="margin:0 4px 6px">Equipamentos instalados (para a manutenção)</div><div class="chips" style="flex-wrap:wrap;margin:0 0 10px;padding:0">${EQ.map(q=>`<button class="${(d.equip||[]).includes(q)?'on':''}" data-a="eq" data-id="${q}">${q}</button>`).join('')}</div>
   <button class="btn" data-a="saveobra">Guardar obra</button>${d.id?'<button class="btn del" data-a="delobra">Eliminar obra</button>':''}<button class="btn alt" data-a="close">Cancelar</button>`;
@@ -642,6 +650,7 @@ document.addEventListener('click',async e=>{
  else if(a==='edittx'){D={kind:'tx',...S.tx.find(x=>x.id===id)};sheet();return}
  else if(a==='ty'){D.type=id;D.rate=id==='fatura'?(D.rate||S.vat):0;sheet();return}
  else if(a==='newobra'){D={kind:'obra',status:'em_curso',plano:EnatGestao.defaultPlan(today)};sheet();return}
+ else if(a==='antiga'){const o=S.obras.find(o=>o.id===id);if(o){o.antiga=!o.antiga;save()}render();return}
  else if(a==='editobra'){D={kind:'obra',...S.obras.find(o=>o.id===id)};D.equip=[...(D.equip||[])];D.plano=structuredClone(D.plano||[]);sheet();return}
  else if(a==='close'){D=null;sheet();return}
  else if(a==='savetx'){
@@ -655,7 +664,7 @@ document.addEventListener('click',async e=>{
   if(plano.length&&(plano.some(m=>m.pct<=0)||Math.abs(plano.reduce((s,m)=>s+m.pct,0)-100)>.01)){alert('As percentagens do plano de pagamentos têm de ser maiores que zero e somar 100%.');return}
   // Mantém os dados que não estão no formulário, como o orçamento de origem e os custos previstos.
   const old=S.obras.find(y=>y.id===D.id)||{};
-  const o={...old,id:D.id||uid(),name:D.name.trim(),client:(D.client||'').trim()||'Sem cliente',status:D.status||'em_curso',valor:num(D.valor),phone:D.phone||'',email:(D.email||'').trim(),nif:(D.nif||'').trim(),address:(D.address||'').trim(),done:D.done||'',equip:D.equip||[],plano};
+  const o={...old,id:D.id||uid(),name:D.name.trim(),client:(D.client||'').trim()||'Sem cliente',status:D.status||'em_curso',valor:num(D.valor),phone:D.phone||'',email:(D.email||'').trim(),nif:(D.nif||'').trim(),address:(D.address||'').trim(),done:D.done||'',equip:D.equip||[],plano,antiga:!!D.antiga};
   const i=S.obras.findIndex(y=>y.id===o.id);i<0?S.obras.push(o):S.obras[i]=o;save();D=null;sheet();
   // A obra com fotos passa a aparecer (ou deixa de aparecer) nas propostas quando muda de estado.
   if(o.port&&typeof pfPublish==='function')pfPublish().catch(()=>{})}
@@ -738,7 +747,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.k;
  if(t.dataset&&t.dataset.i!==undefined&&D&&D.items){D.items[+t.dataset.i].cat=t.value;return}
  if(t.dataset?.pcat!==undefined){const p=products().find(p=>p.key===t.dataset.pcat);if(p){p.buys.forEach(b=>b.i.cat=t.value);save()}return}
  if(t.dataset?.labor!==undefined&&D?.entries){D.entries[+t.dataset.labor][t.dataset.field]=t.value;return}
- if(k&&D)D[k]=t.value});
+ if(k&&D)D[k]=t.type==='checkbox'?t.checked:t.value});
 /* ---------- sincronização entre dispositivos ---------- */
 let SYNC='off',pt,SYNCAT=0,OFFLINE=false;
 // BASE: versão do servidor que este dispositivo conhece. Se outro dispositivo gravou depois, as duas versões juntam-se.

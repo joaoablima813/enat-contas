@@ -221,8 +221,8 @@ function calc(o){
  const fbF=fat.reduce((a,x)=>a+(x.cb??x.base),0),ftF=fat.reduce((a,x)=>a+fatCt(x),0);
  const fb=fbF+sb,ft=ftF+sT,de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
  const fi=ft-fb+mi,fiFull=s('fatura','iva')+mi,ftFull=s('fatura','total');
- const custo=fb+de+mo,lucro=base-custo,pago=ft+de+mt;
- return{o,t,base,ivaLiq,fb,fi,ft,ftFull,fiFull,de,mo,mt,mi,rec,custo,lucro,pago,pagoFull:ftFull+de+mt,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
+ const custo=fb+de+mo,lucro=base-custo,pago=ft+de+mt,ivaCob=rec*S.vat/(100+S.vat);
+ return{o,t,base,ivaLiq,ivaCob,fb,fi,ft,ftFull,fiFull,de,mo,mt,mi,rec,custo,lucro,pago,pagoFull:ftFull+de+mt,margem:base?lucro/base*100:0,ivaEst:ivaCob-fi,caixa:rec-pago,porRec:o.valor-rec};
 }
 const all=()=>S.obras.map(calc);
 // Totais da empresa: só obras concluídas. As obras anteriores à app (sem faturas registadas) ficam só como histórico.
@@ -230,11 +230,14 @@ const contaTot=o=>o.status==='concluida'&&!o.antiga;
 const allTot=()=>all().filter(c=>contaTot(c.o));
 // Movimentos que entram nos totais: os das obras que contam e os gerais (sem obra).
 const sTot=()=>{const ids=new Set(S.obras.filter(contaTot).map(o=>o.id)),fora=new Set(S.obras.filter(o=>!contaTot(o)).map(o=>o.id));return{...S,obras:S.obras.filter(contaTot),tx:S.tx.filter(x=>!x.obra||ids.has(x.obra)||!fora.has(x.obra))}};
+const contaCx=o=>o.status!=='orcamento'&&!o.antiga;
+const allCx=()=>all().filter(c=>contaCx(c.o));
+const sCx=()=>{const fora=new Set(S.obras.filter(o=>o.antiga).map(o=>o.id));return{...S,obras:S.obras.filter(o=>!o.antiga),tx:S.tx.filter(x=>!x.obra||!fora.has(x.obra))}};
 const semMaterial=c=>c.o.status==='concluida'&&!c.o.antiga&&!c.t.some(x=>x.type==='fatura')&&!(c.o.stk||[]).length;
 // Empresa: IVA e pagamentos das faturas inteiras (o material que ficou em stock também foi pago e deduz IVA).
-const sumC=a=>{const r=a.reduce((r,c)=>{for(const k of['base','ivaLiq','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec'])r[k]=(r[k]||0)+c[k];r.valor=(r.valor||0)+c.o.valor;return r},{});
- for(const k of['base','ivaLiq','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec','valor'])r[k]=r[k]||0;
- r.porRec=a.reduce((n,c)=>n+Math.max(0,c.porRec),0);r.fiObras=r.fi||0;r.fi=r.fiFull||0;r.pago=r.pagoFull||0;r.ivaEst=(r.ivaLiq||0)-r.fi;r.caixa=(r.rec||0)-r.pago;return r};
+const sumC=a=>{const r=a.reduce((r,c)=>{for(const k of['base','ivaLiq','ivaCob','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec'])r[k]=(r[k]||0)+c[k];r.valor=(r.valor||0)+c.o.valor;return r},{});
+ for(const k of['base','ivaLiq','ivaCob','fb','fi','fiFull','de','mo','mt','mi','rec','custo','lucro','pago','pagoFull','porRec','valor'])r[k]=r[k]||0;
+ r.porRec=a.reduce((n,c)=>n+Math.max(0,c.porRec),0);r.fiObras=r.fi||0;r.fi=r.fiFull||0;r.pago=r.pagoFull||0;r.ivaEst=(r.ivaCob||0)-r.fi;r.caixa=(r.rec||0)-r.pago;return r};
 const withBase=x=>{if(x.fx)return x;const r=x.type==='mao_obra'?(x.billing==='faturado'?23:0):x.type==='fatura'?x.rate:0;x.rate=r;x.base=x.total/(1+r/100);x.iva=x.total-x.base;return x};
 S.tx.forEach(withBase);
 let LAST=EnatSync.snap(S);
@@ -277,9 +280,9 @@ function globalRes(){
  return (out||'<div class="grp empty">Nada encontrado. Experimente outra palavra.</div>')+(quoteRows===null?'<p class="note">A carregar também os orçamentos…</p>':'');
 }
 function vHome(){
- ensureQuotes();const a=all(),c=sumC(a.filter(x=>contaTot(x.o))),late=lateList(),act=a.filter(x=>x.o.status==='em_curso'),ans=quoteUnread();
+ ensureQuotes();const a=all(),cx=sumC(a.filter(x=>contaCx(x.o))),c={...sumC(a.filter(x=>contaTot(x.o))),caixa:cx.caixa,ivaEst:cx.ivaEst},late=lateList(),act=a.filter(x=>x.o.status==='em_curso'),ans=quoteUnread();
  return`<h1>Início</h1><div class="sbar">${ic('search')}<input id="gq" type="search" value="${esc(V.gq||'')}" aria-label="Pesquisar em toda a app" placeholder="Procurar leads, obras, clientes, faturas, orçamentos" autocomplete="off"></div><div id="gres">${globalRes()}</div>
- <div id="homebody" ${V.gq?'hidden':''}>${typeof pushBanner==='function'?pushBanner():''}${typeof dashHtml==='function'?dashHtml():''}${hero(c,'Lucro das obras concluídas')}${(()=>{const ab=a.filter(x=>x.o.status!=='concluida'&&x.o.status!=='orcamento'&&!x.o.antiga),ant=a.filter(x=>x.o.antiga).length,sm=a.filter(semMaterial);return`<p class="note" style="margin:10px 6px 12px">Só entram as obras concluídas.${ab.length?` ${ab.length} obra${ab.length>1?'s':''} por concluir (recebido ${eur(ab.reduce((s,x)=>s+x.rec,0))}) entra${ab.length>1?'m':''} quando passar${ab.length>1?'em':''} a concluída${ab.length>1?'s':''}.`:''}${ant?` ${ant} obra${ant>1?'s':''} anterior${ant>1?'es':''} à app fica${ant>1?'m':''} só como histórico.`:''}</p>${sm.length?`<div class="q-card" style="border-color:var(--red,#d33)"><b>${sm.length} obra${sm.length>1?'s':''} concluída${sm.length>1?'s':''} sem materiais registados</b><p class="note">O lucro destas obras está inflacionado: ${sm.map(x=>esc(x.o.name)).join(', ')}. Registe as faturas, ou abra a obra e marque-a como anterior à app.</p></div>`:''}`})()}<button class="btn quick" data-a="quickscan">${ic('cam')}Anexar gasto ou fatura</button>${acts()}
+ <div id="homebody" ${V.gq?'hidden':''}>${typeof pushBanner==='function'?pushBanner():''}${typeof dashHtml==='function'?dashHtml():''}${hero(c,'Lucro das obras concluídas')}${(()=>{const ab=a.filter(x=>x.o.status!=='concluida'&&x.o.status!=='orcamento'&&!x.o.antiga),ant=a.filter(x=>x.o.antiga).length,sm=a.filter(semMaterial);return`<p class="note" style="margin:10px 6px 12px">O lucro conta só as obras concluídas; a caixa e o IVA contam todas as faturas-recibo já passadas.${ab.length?` ${ab.length} obra${ab.length>1?'s':''} por concluir (recebido ${eur(ab.reduce((s,x)=>s+x.rec,0))}) entra${ab.length>1?'m':''} quando passar${ab.length>1?'em':''} a concluída${ab.length>1?'s':''}.`:''}${ant?` ${ant} obra${ant>1?'s':''} anterior${ant>1?'es':''} à app fica${ant>1?'m':''} só como histórico.`:''}</p>${sm.length?`<div class="q-card" style="border-color:var(--red,#d33)"><b>${sm.length} obra${sm.length>1?'s':''} concluída${sm.length>1?'s':''} sem materiais registados</b><p class="note">O lucro destas obras está inflacionado: ${sm.map(x=>esc(x.o.name)).join(', ')}. Registe as faturas, ou abra a obra e marque-a como anterior à app.</p></div>`:''}`})()}<button class="btn quick" data-a="quickscan">${ic('cam')}Anexar gasto ou fatura</button>${acts()}
   ${typeof pedidosNovosHtml==='function'?pedidosNovosHtml():''}${ans.length?`<h2>Respostas de clientes (${ans.length})</h2><div class="grp">${ans.map(quoteMiniRow).join('')}</div>`:''}
  ${late.length?`<h2>Pagamentos em atraso · ${eur(late.reduce((s,x)=>s+x.p.overdue,0))}</h2><div class="grp">${late.map(lateRow).join('')}</div>`:''}
  <div class="tiles">${[['cal','Calendário','cal'],['enc','Material','list'],['cli','Clientes','user'],['rel','Relatórios','chart'],['mov','Movimentos','list'],['def','Definições','gear']].map(([k,l,i])=>`<button class="tile" data-a="tab" data-id="${k}">${ic(i)}${l}</button>`).join('')}</div>
@@ -302,10 +305,13 @@ function vMov(){
  <div class="grp">${l.length?l.map(x=>txRow(x,1)).join(''):'<div class="empty">Nada por aqui. Use os atalhos do Início para registar.</div>'}</div>`;
 }
 function vIva(){
- const a=allTot(),c=sumC(a);
- return`<h1>IVA</h1><div class="grp">${kv('IVA cobrado aos clientes',eur(c.ivaLiq))}${kv('IVA suportado nas faturas',eur(-c.fi))}${kv(c.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(c.ivaEst),'tot')}</div>
- <p class="note">Só obras concluídas (as anteriores à app não entram). Taxa aplicada aos valores das obras: ${S.vat}%. Mão de obra faturada inclui IVA a 23%, deduzido no acerto. Despesas e mão de obra não faturadas não deduzem IVA.</p>
- <h2>Por obra</h2><div class="grp">${a.map(x=>`<div class="row" data-a="open" data-id="${x.o.id}" data-s="iva"><div class="av">${x.o.name[0]}</div><div class="rt"><b>${x.o.name}</b><span>Cobrado ${eur(x.ivaLiq)} · deduzido ${eur(x.fi)}</span></div><div class="rr"><b>${eur(x.ivaEst)}</b><span>${x.ivaEst>=0?'a entregar':'crédito'}</span></div></div>`).join('')||'<div class="empty">Sem obras.</div>'}${Math.abs(c.fi-c.fiObras)>0.005?kv('IVA do material em stock (já deduzido)',eur(c.fi-c.fiObras)):''}</div>`;
+ const SC=sCx(),h=today(),y=+h.slice(0,4),q=Math.floor((+h.slice(5,7)-1)/3),p2=n=>String(n).padStart(2,'0');
+ const tri=k=>{const yy=y+Math.floor((q-k)/4),qq=((q-k)%4+4)%4,from=yy+'-'+p2(qq*3+1)+'-01',to=new Date(Date.UTC(yy,qq*3+3,0)).toISOString().slice(0,10);return{label:(qq+1)+'.º trimestre '+yy+' ('+['jan–mar','abr–jun','jul–set','out–dez'][qq]+')',r:EnatGestao.report(SC,from,to)}};
+ const bloco=(t,atual)=>`<h2>${esc(t.label)}${atual?' · em curso':''}</h2><div class="grp">${kv('IVA das faturas-recibo passadas',eur(t.r.ivaLiq))}${kv('IVA das faturas de material e mão de obra',eur(-t.r.ivaDed))}${kv(t.r.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(t.r.ivaEst),'tot')}</div>`;
+ const a=allCx().filter(x=>x.rec||x.fi);
+ return`<h1>IVA</h1>${bloco(tri(0),true)}${bloco(tri(1))}
+ <p class="note">O IVA é devido na data de cada fatura-recibo, esteja a obra concluída ou não (ex.: obras faturadas por etapas). Conta as faturas de material com data no trimestre, também as que não têm obra. Obras anteriores à app não entram. Taxa: ${S.vat}%. Confira com a declaração periódica do trimestre.</p>
+ <h2>Por obra (desde o início)</h2><div class="grp">${a.map(x=>`<div class="row" data-a="open" data-id="${x.o.id}" data-s="iva"><div class="av">${x.o.name[0]}</div><div class="rt"><b>${x.o.name}</b><span>Faturado ${eur(x.rec)} · IVA cobrado ${eur(x.ivaCob)} · deduzido ${eur(x.fi)}</span></div><div class="rr"><b>${eur(x.ivaEst)}</b><span>${x.o.status==='concluida'?(x.ivaEst>=0?'a entregar':'crédito'):'obra em curso'}</span></div></div>`).join('')||'<div class="empty">Sem faturas.</div>'}</div>`;
 }
 // Plano de pagamentos da obra: cada prestação mostra se está paga, pendente ou em atraso.
 function planHtml(c){

@@ -164,7 +164,7 @@ test('GoodWe SEMS+: logs in once (hashed password, signature), finds the install
     if (p.includes('/telecounting')) return ok([{ code: 'telecounting_today', factors: [{ code: 'proPvStatsToday', data: '12.5' }] }, { code: 'telecounting_lifetime', factors: [{ code: 'proPvStatsTotal', data: '4000' }] }]);
     return ok(null); };
   const j = await (await handleRemoto(req('remoto/sems/estado?sn=5048ketu1234'), 'remoto/sems/estado', store, { fetcher })).json();
-  assert.equal(j.id, 'bbbbbbbb-2');assert.equal(j.nome, 'Casa Silva');assert.equal(j.estado, 'A produzir');assert.equal(j.agoraW, 3200);assert.equal(j.hojeKwh, 12.5);assert.equal(j.totalKwh, 4000);
+  assert.equal(j.nome, 'Casa Silva');assert.equal(j.estado, 'A produzir');assert.equal(j.agoraW, 3200);assert.equal(j.hojeKwh, 12.5);assert.equal(j.totalKwh, 4000);
   assert.equal(j.fluxo.casa, '800 W');assert.equal(j.fluxo.rede, '2400 W (a vender)');assert.equal(j.inversores[0].temp, 41.5);assert.equal(j.inversores[0].potenciaW, 3200);
   const login = calls.filter((c) => c[0].includes('cross-login'));assert.equal(login.length, 1);
   assert.notEqual(JSON.parse(login[0][1].body).pwd, 'x');
@@ -173,5 +173,9 @@ test('GoodWe SEMS+: logs in once (hashed password, signature), finds the install
   await handleRemoto(req('remoto/sems/estado?sn=5048KETU1234'), 'remoto/sems/estado', store, { fetcher });
   assert.ok(calls.every((c) => c[0].includes('bbbbbbbb-2') || c[0].includes('/equipments/')));
   const nf = await handleRemoto(req('remoto/sems/estado?sn=NAOEXISTE1'), 'remoto/sems/estado', store, { fetcher });
-  assert.equal(nf.status, 404);assert.equal((await nf.json()).instalacoes.length, 2);
+  assert.equal(nf.status, 404);assert.equal((await nf.json()).instalacoes, undefined);
+  // Se a instalação guardada deixar de ter este inversor, não mostra os dados dela.
+  await store.setJSON('sems-sn-5048KETU1234', { id: 'aaaaaaaa-1' });
+  const j2 = await (await handleRemoto(req('remoto/sems/estado?sn=5048KETU1234'), 'remoto/sems/estado', store, { fetcher })).json();
+  assert.equal(j2.nome, 'Casa Silva');assert.equal(j2.inversores[0].sn, '5048KETU1234');
 }));

@@ -113,8 +113,6 @@ const semsKwh=k=>k==null?'—':k.toLocaleString('pt-PT',{maximumFractionDigits:1
 function semsRemoto(e,i,L){
  const d=L.data;
  let h=`<button type="button" class="btn alt" data-eqr="sems" data-i="${i}" ${L.loading?'disabled':''}>${L.loading?'A ler…':'Ver estado agora'}</button>`;
- if(e.semsId&&e.semsNome)h+=`<p class="note">Instalação no SEMS: <b>${esc(e.semsNome)}</b> · <button type="button" class="link" data-eqr="sems-unpick" data-i="${i}">mudar</button></p>`;
- if(L.lista)h+=`<p class="note">Escolha a instalação deste cliente:</p><div class="grp">${L.lista.length?L.lista.map(x=>`<button type="button" class="row" data-eqr="sems-pick" data-i="${i}" data-id="${esc(x.id)}" data-nome="${esc(x.nome)}"><div class="rt"><b>${esc(x.nome||x.id)}</b><span>${esc([x.morada,x.kw?x.kw+' kWp':''].filter(Boolean).join(' · '))}</span></div></button>`).join(''):'<div class="empty">A conta da ENAT no SEMS ainda não tem instalações. Peça ao cliente para partilhar a instalação com a ENAT (na app SEMS: instalação → partilhar / visitante).</div>'}</div>`;
  if(d){
   const inv=d.inversores||[],av=inv.filter(x=>x.avaria);
   h+=`<div class="eq-live"><p class="eq-on ${d.estado==='Offline'||d.estado==='Avaria'?'off':'ok'}">● ${esc(d.estado||'Estado desconhecido')}${d.nome?' · '+esc(d.nome):''}</p>
@@ -126,13 +124,8 @@ function semsRemoto(e,i,L){
  return h;
 }
 async function semsAcao(a,b,e,i,L){
- if(a==='sems-pick'){e.semsId=b.dataset.id;e.semsNome=b.dataset.nome;L.lista=null;save()}
- if(a==='sems-unpick'){const r=await API('remoto/sems/instalacoes');const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Não foi possível ler o SEMS.');L.lista=j.instalacoes||[];L.data=null;return}
- if(!e.semsId&&!e.sn)throw new Error('Preencha o número de série do inversor.');
- const r=await API('remoto/sems/estado?'+(e.semsId?'id='+encodeURIComponent(e.semsId):'sn='+encodeURIComponent(e.sn)));const j=await r.json().catch(()=>({}));
- if(r.status===404&&j.instalacoes){L.lista=j.instalacoes;throw new Error(j.error)}
- if(!r.ok)throw new Error(j.error||'Não foi possível ler o SEMS.');
- L.data=j;L.lista=null;if(j.id&&e.semsId!==j.id){e.semsId=j.id;e.semsNome=j.nome||'';save()}
+ if(!e.sn)throw new Error('Preencha o número de série do inversor.');
+ L.data=null;L.data=await eqApi('remoto/sems/estado?sn='+encodeURIComponent(e.sn));
 }
 async function eqApi(path,opts){const r=await API(path,opts);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Não foi possível ligar ao equipamento.');return j}
 function eqRemoto(e,i){

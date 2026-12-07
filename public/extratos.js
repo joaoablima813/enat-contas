@@ -2,7 +2,7 @@
    (faturas, recibos e extratos, também os reencaminhados pelo Mário Duarte e pela Sónia) e das faturas registadas na app.
    Quando um recibo ou extrato mostra uma fatura paga, a fatura correspondente no separador «Faturas» passa também a paga. */
 const EXT={d:null,err:'',busy:false,open:'',msg:'',at:0,ver:{}};
-const EXT_RE={erges:/\berges\b|507718275|geotermia\s+sol/i,sanitop:/sanitop/i,l3w:/\bl3w\b|\bl3\s?w\b/i,sanipower:/sanipower/i,hipercooling:/hiper\s?cooling/i};
+const EXT_RE={erges:/\berges\b|507718275|geotermia\s+sol/i,sanitop:/sanitop/i,l3w:/\bl3w\b|\bl3\s?w\b/i,sanipower:/sanipower/i,hipercooling:/hiper\s?cooling/i,tecnilima:/tecni\s?-?lima/i};
 // Mesma fatura: regra igual à do servidor (série, ano e número; sem ano, confirma pelo valor ou pela data).
 const extPartes=(n)=> { const s = String(n || '').toUpperCase().replace(/\s+/g, ''); const m = s.match(/^([A-Z]*)?.*?(?:(\d{4})\/)?0*(\d+)$/) || []; return { s, tipo: (s.match(/^(FT|FR|FS|FA|VD|NC|ND|RC|RG|REC)/) || [])[1] || '', ano: m[2] || (s.match(/(20\d{2})/) || [])[1] || '', n: m[3] || '' }; };
 const extMesma=(a, b) => { const x = extPartes(a.numero), y = extPartes(b.numero); if (!x.n || !y.n) return false; if (x.s === y.s) return true; if (x.n !== y.n) return false;

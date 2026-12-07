@@ -12,6 +12,7 @@ export const FORN = [
   { id: 'l3w', nome: 'L3W', re: /\bl3w\b|\bl3\s?w\b/i },
   { id: 'sanipower', nome: 'Sanipower', re: /sanipower/i },
   { id: 'hipercooling', nome: 'Hipercooling', re: /hiper\s?cooling/i },
+  { id: 'tecnilima', nome: 'Tecnilima', re: /tecni\s?-?lima/i },
 ];
 const KEY = 'extratos/estado';
 const DESDE = new Date('2026-01-01T00:00:00Z');

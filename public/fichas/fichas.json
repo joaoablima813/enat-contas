@@ -1,23 +1,218 @@
 [
- {"id":"longi-hi-mo-x10-54hvh","marca":"LONGi","serie":"Hi-MO X10 LR7-54HVH (475–505 W)","match":"longi.*(54hvh|485 ?w)|lr7-54hvh","ficheiro":"longi-hi-mo-x10-54hvh.pdf","garantia":"15 anos produto · 30 anos rendimento","fonte":"gingroup.it (cópia da ficha LONGi)"},
- {"id":"longi-hi-mo-x10-60hvh","marca":"LONGi","serie":"Hi-MO X10 LR7-60HVH (535–560 W)","match":"longi.*(60hvh|540 ?w)|lr7-60hvh","ficheiro":"longi-hi-mo-x10-60hvh.pdf","garantia":"15 anos produto · 30 anos rendimento","fonte":"static.longi.com"},
- {"id":"longi-hi-mo-x10-72hvh","marca":"LONGi","serie":"Hi-MO X10 LR7-72HVH (640–670 W)","match":"longi.*(72hvh|645 ?w)|lr7-72hvh","ficheiro":"longi-hi-mo-x10-72hvh.pdf","garantia":"15 anos produto · 30 anos rendimento","fonte":"enfsolar.com (cópia da ficha LONGi)"},
- {"id":"alphaess-smile-g3-s","marca":"AlphaESS","serie":"SMILE-G3-S3.6 / S5 e baterias G3","match":"smile-?g3-?s ?(3[.,]6|5)|smile-?g3-?b5|g3-?bat.?(4[.,]5|3[.,]8|10[.,]1)","ficheiro":"alphaess-smile-g3-s.pdf","garantia":"10 anos","fonte":"alphaess.com"},
- {"id":"alphaess-smile-g3-s8","marca":"AlphaESS","serie":"SMILE-G3-S8","match":"smile-?g3-?s ?8","ficheiro":"alphaess-smile-g3-s8.pdf","garantia":"10 anos","fonte":"alphaess.com"},
- {"id":"alphaess-smile-g3-t4-t10","marca":"AlphaESS","serie":"SMILE-G3-T4 a T10 (trifásico)","match":"smile-?g3-?t ?(4|5|6|8|10)\\b","ficheiro":"alphaess-smile-g3-t4-t10.pdf","garantia":"10 anos","fonte":"zelfenergieproduceren.nl (cópia da ficha AlphaESS)"},
- {"id":"alphaess-smile-g3-bat-9-3","marca":"AlphaESS","serie":"Bateria SMILE-G3-BAT-9.3S","match":"g3-?bat.?9[.,]3","ficheiro":"alphaess-smile-g3-bat-9-3.pdf","garantia":"10 anos","fonte":"woba-solar.de (cópia da ficha AlphaESS)"},
- {"id":"goodwe-es-g2","marca":"GoodWe","serie":"ES G2 (híbrido monofásico 3,6–6 kW)","match":"gw ?\\d{4} ?-?es(-20|_g2| g2)","ficheiro":"goodwe-es-g2.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-es-uniq","marca":"GoodWe","serie":"ES UNIQ (híbrido monofásico 8–12 kW)","match":"es[_ -]?uniq","ficheiro":"goodwe-es-uniq.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-et-plus","marca":"GoodWe","serie":"ET Plus+ (híbrido trifásico 5–10 kW)","match":"et\\+|et plus","ficheiro":"goodwe-et-plus.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-et-g2","marca":"GoodWe","serie":"ET G2 (híbrido trifásico)","match":"et[_ -]?g2","ficheiro":"goodwe-et-g2.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-et-15-30","marca":"GoodWe","serie":"ET 15–30 kW (híbrido trifásico)","match":"gw ?(20|25|29[.,]9) ?kw ?et","ficheiro":"goodwe-et-15-30.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-xs","marca":"GoodWe","serie":"XS (rede, monofásico 0,7–3 kW)","match":"-xs\\b|-xs ","ficheiro":"goodwe-xs.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-dns-g3","marca":"GoodWe","serie":"DNS G3 (rede, monofásico 3–6 kW)","match":"-dns","ficheiro":"goodwe-dns-g3.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-ms","marca":"GoodWe","serie":"MS (rede, monofásico 7,5–10 kW)","match":"\\bms-40|gw ?\\d+ ?ms","ficheiro":"goodwe-ms.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-sdt-g3","marca":"GoodWe","serie":"SDT G3 (rede, trifásico 5–20 kW)","match":"k-?sdt","ficheiro":"goodwe-sdt-g3.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-smt","marca":"GoodWe","serie":"SMT (rede, trifásico 25–60 kW)","match":"k-?smt","ficheiro":"goodwe-smt.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-esa","marca":"GoodWe","serie":"ESA (tudo-em-um) e baterias ESA","match":"\\besa\\b","ficheiro":"goodwe-esa.pdf","garantia":"","fonte":"en.goodwe.com"},
- {"id":"goodwe-lynx-home-u","marca":"GoodWe","serie":"Bateria Lynx Home U (baixa tensão)","match":"lynx.*(lv|home u|\\bu\\b)","ficheiro":"goodwe-lynx-home-u.pdf","garantia":"","fonte":"wagner-renewables.com (cópia da ficha GoodWe)"},
- {"id":"byd-hvs","marca":"BYD","serie":"Battery-Box Premium HVS","match":"byd.*hvs","ficheiro":"byd-hvs.pdf","garantia":"10 anos","fonte":"bydbatterybox.com"},
- {"id":"byd-hvm","marca":"BYD","serie":"Battery-Box Premium HVM","match":"byd.*hvm","ficheiro":"byd-hvm.pdf","garantia":"10 anos","fonte":"bydbatterybox.com"}
+ {
+  "id": "longi-hi-mo-x10-54hvh",
+  "marca": "LONGi",
+  "serie": "Hi-MO X10 LR7-54HVH (475–505 W)",
+  "match": "longi.*(54hvh|485 ?w)|lr7-54hvh",
+  "ficheiro": "longi-hi-mo-x10-54hvh.pdf",
+  "garantia": "15 anos produto · 30 anos rendimento",
+  "fonte": "gingroup.it (cópia da ficha LONGi)"
+ },
+ {
+  "id": "longi-hi-mo-x10-60hvh",
+  "marca": "LONGi",
+  "serie": "Hi-MO X10 LR7-60HVH (535–560 W)",
+  "match": "longi.*(60hvh|540 ?w)|lr7-60hvh",
+  "ficheiro": "longi-hi-mo-x10-60hvh.pdf",
+  "garantia": "15 anos produto · 30 anos rendimento",
+  "fonte": "static.longi.com"
+ },
+ {
+  "id": "longi-hi-mo-x10-72hvh",
+  "marca": "LONGi",
+  "serie": "Hi-MO X10 LR7-72HVH (640–670 W)",
+  "match": "longi.*(72hvh|645 ?w)|lr7-72hvh",
+  "ficheiro": "longi-hi-mo-x10-72hvh.pdf",
+  "garantia": "15 anos produto · 30 anos rendimento",
+  "fonte": "enfsolar.com (cópia da ficha LONGi)"
+ },
+ {
+  "id": "alphaess-smile-g3-s",
+  "marca": "AlphaESS",
+  "serie": "SMILE-G3-S3.6 / S5 e baterias G3",
+  "match": "smile-?g3-?s ?(3[.,]6|5)|smile-?g3-?b5|g3-?bat.?(4[.,]5|3[.,]8|10[.,]1)",
+  "ficheiro": "alphaess-smile-g3-s.pdf",
+  "garantia": "10 anos",
+  "fonte": "alphaess.com"
+ },
+ {
+  "id": "alphaess-smile-g3-s8",
+  "marca": "AlphaESS",
+  "serie": "SMILE-G3-S8",
+  "match": "smile-?g3-?s ?8",
+  "ficheiro": "alphaess-smile-g3-s8.pdf",
+  "garantia": "10 anos",
+  "fonte": "alphaess.com"
+ },
+ {
+  "id": "alphaess-smile-g3-t4-t10",
+  "marca": "AlphaESS",
+  "serie": "SMILE-G3-T4 a T10 (trifásico)",
+  "match": "smile-?g3-?t ?(4|5|6|8|10)\\b",
+  "ficheiro": "alphaess-smile-g3-t4-t10.pdf",
+  "garantia": "10 anos",
+  "fonte": "zelfenergieproduceren.nl (cópia da ficha AlphaESS)"
+ },
+ {
+  "id": "alphaess-smile-g3-bat-9-3",
+  "marca": "AlphaESS",
+  "serie": "Bateria SMILE-G3-BAT-9.3S",
+  "match": "g3-?bat.?9[.,]3",
+  "ficheiro": "alphaess-smile-g3-bat-9-3.pdf",
+  "garantia": "10 anos",
+  "fonte": "woba-solar.de (cópia da ficha AlphaESS)"
+ },
+ {
+  "id": "goodwe-es-g2",
+  "marca": "GoodWe",
+  "serie": "ES G2 (híbrido monofásico 3,6–6 kW)",
+  "match": "gw ?\\d{4} ?-?es(-20|_g2| g2)",
+  "ficheiro": "goodwe-es-g2.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-es-uniq",
+  "marca": "GoodWe",
+  "serie": "ES UNIQ (híbrido monofásico 8–12 kW)",
+  "match": "es[_ -]?uniq",
+  "ficheiro": "goodwe-es-uniq.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-et-plus",
+  "marca": "GoodWe",
+  "serie": "ET Plus+ (híbrido trifásico 5–10 kW)",
+  "match": "et\\+|et plus",
+  "ficheiro": "goodwe-et-plus.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-et-g2",
+  "marca": "GoodWe",
+  "serie": "ET G2 (híbrido trifásico)",
+  "match": "et[_ -]?g2",
+  "ficheiro": "goodwe-et-g2.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-et-15-30",
+  "marca": "GoodWe",
+  "serie": "ET 15–30 kW (híbrido trifásico)",
+  "match": "gw ?(20|25|29[.,]9) ?kw ?et",
+  "ficheiro": "goodwe-et-15-30.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-xs",
+  "marca": "GoodWe",
+  "serie": "XS (rede, monofásico 0,7–3 kW)",
+  "match": "-xs\\b|-xs ",
+  "ficheiro": "goodwe-xs.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-dns-g3",
+  "marca": "GoodWe",
+  "serie": "DNS G3 (rede, monofásico 3–6 kW)",
+  "match": "-dns",
+  "ficheiro": "goodwe-dns-g3.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-ms",
+  "marca": "GoodWe",
+  "serie": "MS (rede, monofásico 7,5–10 kW)",
+  "match": "\\bms-40|gw ?\\d+ ?ms",
+  "ficheiro": "goodwe-ms.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-sdt-g3",
+  "marca": "GoodWe",
+  "serie": "SDT G3 (rede, trifásico 5–20 kW)",
+  "match": "k-?sdt",
+  "ficheiro": "goodwe-sdt-g3.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-smt",
+  "marca": "GoodWe",
+  "serie": "SMT (rede, trifásico 25–60 kW)",
+  "match": "k-?smt",
+  "ficheiro": "goodwe-smt.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-esa",
+  "marca": "GoodWe",
+  "serie": "ESA (tudo-em-um) e baterias ESA",
+  "match": "\\besa\\b",
+  "ficheiro": "goodwe-esa.pdf",
+  "garantia": "",
+  "fonte": "en.goodwe.com"
+ },
+ {
+  "id": "goodwe-lynx-home-u",
+  "marca": "GoodWe",
+  "serie": "Bateria Lynx Home U (baixa tensão)",
+  "match": "lynx.*(lv|home u|\\bu\\b)",
+  "ficheiro": "goodwe-lynx-home-u.pdf",
+  "garantia": "",
+  "fonte": "wagner-renewables.com (cópia da ficha GoodWe)"
+ },
+ {
+  "id": "byd-hvs",
+  "marca": "BYD",
+  "serie": "Battery-Box Premium HVS",
+  "match": "byd.*hvs",
+  "ficheiro": "byd-hvs.pdf",
+  "garantia": "10 anos",
+  "fonte": "bydbatterybox.com"
+ },
+ {
+  "id": "byd-hvm",
+  "marca": "BYD",
+  "serie": "Battery-Box Premium HVM",
+  "match": "byd.*hvm",
+  "ficheiro": "byd-hvm.pdf",
+  "garantia": "10 anos",
+  "fonte": "bydbatterybox.com"
+ },
+ {
+  "id": "daikin-altherma-3-r",
+  "marca": "Daikin",
+  "serie": "Altherma 3 R (bomba de calor ar-água, classes 4/6/8)",
+  "match": "altherma 3 r\b|ehvx|ehbx|erga",
+  "ficheiro": "daikin-altherma-3-r.pdf",
+  "garantia": "",
+  "fonte": "daikin.pt"
+ },
+ {
+  "id": "lg-therma-v-r290-monobloco",
+  "marca": "LG",
+  "serie": "Therma V R290 Monobloco",
+  "match": "therma v.*r290|hm0ddhf|hm1ddhf",
+  "ficheiro": "lg-therma-v-r290-monobloco.pdf",
+  "garantia": "",
+  "fonte": "lg.com"
+ },
+ {
+  "id": "mitsubishi-ecodan-r290-8-12kw",
+  "marca": "Mitsubishi Electric",
+  "serie": "Ecodan R290 PUZ-WZ85/100/120",
+  "match": "puz-?wz ?(85|100|120)",
+  "ficheiro": "mitsubishi-ecodan-r290-8-12kw.pdf",
+  "garantia": "",
+  "fonte": "library.mitsubishielectric.co.uk"
+ }
 ]

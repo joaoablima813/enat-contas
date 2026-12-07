@@ -14,18 +14,35 @@ const memStore = () => {
     async list({ prefix }) { return { blobs: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }; } };
 };
 
-test('fotovoltaico: poupança, marcos e retorno', () => {
-  const s = pvSavings({ kwp: 5, prodAnual: 7000, auto: .7, preco: .2, venda: .05, inv: 6000, inc: 0, deg: 0 });
-  assert.ok(Math.abs(s.ano1 - 7000 * (.7 * .2 + .3 * .05)) < .01);
-  assert.ok(Math.abs(s.marcos[10] - s.ano1 * 10) < .1);
+test('fotovoltaico: balanço de energia sem bateria', () => {
+  const s = pvSavings({ kwp: 5, prodAnual: 7000, consumoAnual: 5000, dia: .4, preco: .2, venda: .05, inv: 6000, inc: 0, deg: 0 });
+  // Consumo direto nunca passa de 40% do consumo de cada mês, nem da produção.
+  assert.ok(s.autoconsumoKwh <= 5000 * .4 + 1);
+  assert.equal(s.autoconsumoKwh + s.excedenteKwh, 7000);
+  assert.ok(Math.abs(s.ano1 - (s.autoconsumoKwh * .2 + s.excedenteKwh * .05)) < 1);
+  assert.ok(Math.abs(s.mensal.reduce((a, b) => a + b, 0) - s.ano1) < .2);
+  assert.ok(Math.abs(s.marcos[10] - s.ano1 * 10) < 1);
   assert.equal(s.payback, Math.round(6000 / s.ano1 * 10) / 10);
-  assert.equal(s.mensal.length, 12);
-  assert.ok(Math.abs(s.mensal.reduce((a, b) => a + b, 0) - s.ano1) < .1);
 });
 
-test('fotovoltaico: o autoconsumo não poupa mais do que a fatura', () => {
-  const s = pvSavings({ kwp: 10, prodAnual: 14000, auto: 1, preco: .2, venda: 0, inv: 1, faturaMensal: 50, inc: 0, deg: 0 });
-  assert.equal(s.ano1, 50 * 12 * .9);
+test('fotovoltaico: a bateria aumenta o autoconsumo mas, com o custo dela, o retorno fica mais longo', () => {
+  const p = { kwp: 5, prodAnual: 7000, consumoAnual: 5000, dia: .4, preco: .22, venda: .05, inc: .02 };
+  const sem = pvSavings({ ...p, inv: 6000 });
+  const com = pvSavings({ ...p, inv: 10000, bateriaKwh: 10, custoBateria: 4000 });
+  assert.ok(com.autoconsumoKwh > sem.autoconsumoKwh);
+  assert.ok(com.autoconsumoKwh <= 5000);
+  assert.ok(com.ano1 > sem.ano1);
+  assert.ok(com.payback > sem.payback);
+  assert.ok(com.roi20 < sem.roi20);
+  assert.equal(com.semBateria.payback, sem.payback);
+  // a energia entregue pela bateria tem 10% de perdas: o que sai da produção é maior do que o que chega à casa
+  assert.ok(Math.round(com.autoconsumoKwh + com.excedenteKwh) < 7000);
+});
+
+test('fotovoltaico: sem consumo indicado estima pela fatura', () => {
+  const s = pvSavings({ kwp: 3, prodAnual: 4000, faturaMensal: 100, preco: .2 });
+  assert.equal(s.consumo, Math.round(100 * 12 * .85 / .2));
+  assert.equal(s.consumoEstimado, true);
 });
 
 test('bomba de calor: custo antes e depois', () => {

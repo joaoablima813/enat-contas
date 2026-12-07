@@ -20,8 +20,9 @@ async function dosNovo(o){
   const inv=eq('Inversor'),bat=eq('Bateria'),pan=eq('Painéis fotovoltaicos'),g=globalThis.ENAT_EMPRESA||{};
   const d={email:o.email||'',pisos:2,nPaineis:'',painelModelo:nm(pan),painelW:'',inversorModelo:nm(inv),inversorPiso:0,inversorDiv:'Garagem',inversorSn:inv?.sn||'',
     bateriaModelo:nm(bat),bateriaKwh:'',bateriaPiso:0,bateriaDiv:'Garagem',backup:false,plataforma:inv?.app||(/goodwe/i.test(nm(inv))?'SEMS Portal':'AlphaCloud'),
-    fatura:'',preco:'0.22',auto:'',venda:'0.05',inv:o.valor||'',prod:'',meses:null,garInst:g.garantiaInst||'2 anos',fichas:[],garantias:{},...(o.dossier||{})};
+    fatura:'',consumo:'',dia:'40',bateriaCusto:'',preco:'0.22',venda:'0.05',inv:o.valor||'',prod:'',meses:null,garInst:g.garantiaInst||'2 anos',fichas:[],garantias:{},...(o.dossier||{})};
   const w=String(d.painelModelo).match(/(\d{3})\s*w/i);if(!d.painelW&&w)d.painelW=w[1];
+  const kb=String(d.bateriaModelo).match(/(\d{1,2}[.,]\d)/);if(!d.bateriaKwh&&kb)d.bateriaKwh=kb[1].replace(',','.');
   if(!d.fichas.length)d.fichas=[d.painelModelo,d.inversorModelo,d.bateriaModelo].map(t=>dosFichaDe(fic,t)?.id).filter(Boolean);
   return d;
 }
@@ -34,11 +35,10 @@ function dosDados(o,d){
   const fic=DOS_FICHAS||[],ficha=t=>dosFichaDe(fic,t),gar=(nome,t,def)=>({equip:nome,texto:d.garantias[nome]??(ficha(t)?.garantia||def)});
   const equipamentos=[{tipo:'paineis',tipoNome:'Módulos fotovoltaicos',qtd:dosNum(d.nPaineis),modelo:d.painelModelo+(d.painelW&&!/\d{3}\s*w/i.test(d.painelModelo)?' '+d.painelW+' W':'')},
     {tipo:'inversor',tipoNome:dosTemBat(d)?'Inversor híbrido':'Inversor',qtd:1,modelo:d.inversorModelo},...(dosTemBat(d)?[{tipo:'bateria',tipoNome:'Bateria',qtd:1,modelo:d.bateriaModelo+(d.bateriaKwh?' ('+String(d.bateriaKwh).replace('.',',')+' kWh)':'')}]:[])];
-  const auto=d.auto!==''?dosNum(d.auto)/100:(dosTemBat(d)?.72:.5);
   return{cliente:o.client,morada:o.address||'',data:o.done||new Date().toISOString().slice(0,10),ref:'Obra '+o.name,pisos:dosNum(d.pisos)||1,nPaineis:dosNum(d.nPaineis),temBateria:dosTemBat(d),backup:!!d.backup,plataforma:d.plataforma,
     equipamentos,locais:[{tipo:'inversor',piso:dosNum(d.inversorPiso),divisao:d.inversorDiv,rotulo:'Inversor'},...(dosTemBat(d)?[{tipo:'bateria',piso:dosNum(d.bateriaPiso),divisao:d.bateriaDiv,rotulo:'Bateria'}]:[])],
     garantias:[gar('Módulos '+d.painelModelo,d.painelModelo,'12 anos produto · 25 anos rendimento'),gar('Inversor '+d.inversorModelo,d.inversorModelo,'10 anos'),...(dosTemBat(d)?[gar('Bateria '+d.bateriaModelo,d.bateriaModelo,'10 anos')]:[]),...(d.garInst?[{equip:'Instalação ENAT',texto:d.garInst}]:[])],
-    calc:{kwp:dosKwp(d),prodAnual:dosNum(d.prod)||undefined,meses:d.meses||undefined,auto,preco:dosNum(d.preco)||.22,venda:dosNum(d.venda),inv:dosNum(d.inv),faturaMensal:dosNum(d.fatura),inc:.02}};
+    calc:{kwp:dosKwp(d),prodAnual:dosNum(d.prod)||undefined,meses:d.meses||undefined,consumoAnual:dosNum(d.consumo)||undefined,faturaMensal:dosNum(d.fatura),dia:(dosNum(d.dia)||40)/100,bateriaKwh:dosTemBat(d)?dosNum(d.bateriaKwh):0,custoBateria:dosTemBat(d)?dosNum(d.bateriaCusto):0,preco:dosNum(d.preco)||.22,venda:dosNum(d.venda),inv:dosNum(d.inv),inc:.02}};
 }
 async function dosPdf(){const o=S.obras.find(x=>x.id===DOS.id),{jsPDF}=window.jspdf;return EnatDocs.dossierPdf(jsPDF,dosDados(o,DOS.d),await dosLogo())}
 const dosOpt=(l,v)=>l.map(x=>`<option ${String(x)===String(v)?'selected':''}>${dosEsc(x)}</option>`).join('');
@@ -68,9 +68,9 @@ function dosRender(){
   <h3>Inversor</h3>${dosIn('inversorModelo','Modelo','placeholder="ex.: AlphaESS SMILE-G3-S5"')}<div class="eq-g2">${dosPiso('inversorPiso',n)}${dosDivSel('inversorDiv')}</div>
   <div class="eq-g2"><label class="q-field"><span>Plataforma de monitorização</span><select data-dos="plataforma">${dosOpt(['AlphaCloud','SEMS Portal','Outra'],d.plataforma)}</select></label>${dosIn('inversorSn','N.º de série (relatório anual)')}</div>
   <h3>Bateria</h3><p class="note">Deixe o modelo vazio se a instalação não tem bateria.</p><div class="eq-g2">${dosIn('bateriaModelo','Modelo')}${dosIn('bateriaKwh','Capacidade (kWh)','inputmode="decimal"')}</div>
-  ${dosTemBat(d)?`<div class="eq-g2">${dosPiso('bateriaPiso',n)}${dosDivSel('bateriaDiv')}</div><label class="dos-chk"><input type="checkbox" data-dos="backup" ${d.backup?'checked':''}><span>Tem saída de emergência (backup) quando falta a luz</span></label>`:''}
-  <h3>Consumo e poupança</h3><div class="eq-g2">${dosIn('fatura','Fatura de luz antes (€/mês)','inputmode="decimal"')}${dosIn('preco','Preço da eletricidade (€/kWh)','inputmode="decimal"')}</div>
-  <div class="eq-g2">${dosIn('auto','Energia gasta em casa (%)','inputmode="numeric" placeholder="'+(dosTemBat(d)?72:50)+'"')}${dosIn('venda','Venda do excedente (€/kWh)','inputmode="decimal"')}</div>
+  ${dosTemBat(d)?`<div class="eq-g2">${dosPiso('bateriaPiso',n)}${dosDivSel('bateriaDiv')}</div>${dosIn('bateriaCusto','Quanto custou a bateria ao cliente (€, com IVA) — para comparar com e sem bateria','inputmode="decimal"')}<label class="dos-chk"><input type="checkbox" data-dos="backup" ${d.backup?'checked':''}><span>Tem saída de emergência (backup) quando falta a luz</span></label>`:''}
+  <h3>Consumo e poupança</h3><p class="note">O consumo anual vem na fatura da luz (kWh dos últimos 12 meses). Sem ele, a app estima-o pela fatura mensal e o PDF diz que é uma estimativa.</p><div class="eq-g2">${dosIn('consumo','Consumo anual da casa (kWh)','inputmode="numeric"')}${dosIn('fatura','Fatura de luz antes (€/mês)','inputmode="decimal"')}</div><div class="eq-g2">${dosIn('dia','Parte do consumo durante o dia (%)','inputmode="numeric" placeholder="40"')}${dosIn('preco','Preço da eletricidade (€/kWh, com taxas)','inputmode="decimal"')}</div>
+  <div class="eq-g2">${dosIn('venda','Venda do excedente (€/kWh)','inputmode="decimal"')}</div>
   <div class="eq-g2">${dosIn('inv','Investimento do cliente (€, com IVA)','inputmode="decimal"')}${dosIn('prod','Produção anual (kWh)','inputmode="numeric" placeholder="'+Math.round(dosKwp(d)*1350||0)+' (estimativa)"')}</div>
   <button data-dosa="pvgis">Calcular a produção com a PVGIS (morada da obra)</button>
   <h3>Garantias</h3>${dosDados(o,d).garantias.map(g=>`<label class="q-field"><span>${dosEsc(g.equip)}</span><input data-dosg="${dosEsc(g.equip)}" value="${dosEsc(g.texto)}"></label>`).join('')}
@@ -91,7 +91,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   if(b.dataset.dossier)return dossierAbrir(b.dataset.dossier);
   const a=b.dataset.dosa,o=S.obras.find(x=>x.id===DOS?.id);if(!o)return dosFechar();
   if(a==='fechar'){dosGuardar();return dosFechar()}
-  const falta=[!dosNum(DOS.d.nPaineis)&&'quantidade de módulos',!dosNum(DOS.d.painelW)&&'potência dos módulos',!String(DOS.d.inversorModelo).trim()&&'modelo do inversor'].filter(Boolean);
+  const falta=[dosTemBat(DOS.d)&&!dosNum(DOS.d.bateriaKwh)&&'capacidade da bateria',!dosNum(DOS.d.consumo)&&!dosNum(DOS.d.fatura)&&'consumo anual ou fatura de luz',!dosNum(DOS.d.nPaineis)&&'quantidade de módulos',!dosNum(DOS.d.painelW)&&'potência dos módulos',!String(DOS.d.inversorModelo).trim()&&'modelo do inversor'].filter(Boolean);
   if(a==='pvgis'){if(!o.address)return dosMsg('A obra não tem morada. Escreva a produção anual à mão.');if(!dosKwp(DOS.d))return dosMsg('Indique primeiro a quantidade e a potência dos módulos.');
     dosMsg('A pedir a produção à PVGIS…');try{const l=await(await API('pv/local?q='+encodeURIComponent(o.address))).json();if(!l.lat)throw Error(l.error||'Morada não encontrada.');
       const p=await(await API(`pv/producao?lat=${l.lat}&lon=${l.lon}&angle=30&aspect=0`)).json();if(!p.annual)throw Error(p.error||'A PVGIS não respondeu.');

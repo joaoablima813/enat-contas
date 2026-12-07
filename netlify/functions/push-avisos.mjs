@@ -4,6 +4,7 @@ import { runQuoteFollowups } from '../lib/followup.mjs';
 import { runLembretes } from '../lib/lembretes.mjs';
 import { runAutoPedidos, limparAnexos } from '../lib/pedido.mjs';
 import { atualizarOpinioes } from '../lib/google-opinioes.mjs';
+import { runRelatorios } from '../lib/dossier.mjs';
 
 // De 5 em 5 minutos (das 6h às 23h, hora UTC; poupa créditos do Netlify) envia as notificações push devidas (chamadas em hora, visitas e leads novas), mesmo com a app fechada.
 // Também lembra o seguimento das propostas sem resposta (no máximo a cada 15 minutos, só de dia).
@@ -20,6 +21,11 @@ export default async () => {
   try { const n = await limparAnexos(store); if (n) console.log('orçamentos de outras empresas apagados', n); } catch (e) { console.error('limpeza anexos', e?.message); }
   // Opiniões do Google para o site (uma vez por dia).
   try { const r = await atualizarOpinioes(store); if (r.ok) console.log('opiniões google', r); } catch (e) { console.error('opiniões google', e?.message); }
+  // Relatório anual do fotovoltaico (uma vez por dia, às 10h de Lisboa ou depois).
+  try {
+    const dia = new Date().toISOString().slice(0, 10), h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' }).format(Date.now()));
+    if (h >= 10 && (await store.get('relatorios-dia').catch(() => null)) !== dia) { await store.set('relatorios-dia', dia); const r = await runRelatorios(store); if (r.enviados) console.log('relatórios anuais', r); }
+  } catch (e) { console.error('relatórios anuais', e?.message); }
   try { const r = await runAutoPedidos(store); if (r.sent) console.log('pedido automático', r); }
   catch (e) { console.error('pedido automático falhou', e?.message || e); }
 };

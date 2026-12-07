@@ -55,7 +55,9 @@ export async function handleQuotes(req:Request,path:string){
     if(b.obra!==undefined&&(typeof b.obra!=='string'||b.obra.length>40))return fail(400,'Obra inválida.');
     // The lead the quote was created from, so the lead shows its quotes.
     if(b.lead!==undefined&&(typeof b.lead!=='string'||b.lead.length>40))return fail(400,'Lead inválida.');
-    const extra=['status','validity','obra','lead'].filter(k=>b[k]!==undefined&&b[k]!=='');
+    // Estudo de poupança junto ao orçamento (bomba de calor / ar condicionado).
+    if(b.estudo!==undefined&&b.estudo!==null&&(typeof b.estudo!=='object'||Array.isArray(b.estudo)||JSON.stringify(b.estudo).length>2000))return fail(400,'Estudo de poupança inválido.');
+    const extra=['status','validity','obra','lead','estudo'].filter(k=>b[k]!==undefined&&b[k]!=='');
     const document:any=Object.fromEntries([...fields,'email','topics','brand','lines','margin','vat',...(b.pv?['pv']:[]),...(b.ai?['ai']:[]),...extra].map(k=>[k,b[k]]));
     if(match){
       // The client may have answered while this copy was open: their status and the job created from it are kept.

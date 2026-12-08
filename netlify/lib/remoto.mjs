@@ -237,6 +237,21 @@ export async function semsEstado(store, id, opts = {}) {
 const pagina = (titulo, texto) => new Response(`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>body{font-family:system-ui,sans-serif;background:#f4f7f2;color:#1d2b1f;margin:0;display:grid;place-items:center;min-height:100vh;padding:16px}main{background:#fff;border-radius:16px;padding:28px;max-width:420px;box-shadow:0 6px 24px rgba(0,0,0,.08);text-align:center}h1{font-size:1.3rem;color:#2f7d32}</style><main><h1>${titulo}</h1><p>${texto}</p><p><small>ENAT Ponte de Lima</small></p></main></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 
 // Rotas públicas (sem sessão da app): /api/daikin/ligar?s=… leva o cliente à Daikin; /api/daikin/retorno recebe a autorização.
+// Energia total produzida (kWh, desde a instalação) de um inversor AlphaESS ou GoodWe (SEMS), para o relatório anual.
+export async function producaoTotalKwh(store, { sn, plataforma }, opts = {}) {
+  sn = String(sn || '').trim().toUpperCase();
+  if (!SN.test(sn)) return null;
+  if (/sems|goodwe/i.test(plataforma || '')) {
+    const tem = (d) => d && d.inversores.some((x) => x.sn.toUpperCase() === sn);
+    const guardado = (await store.get('sems-sn-' + sn, { type: 'json' }).catch(() => null))?.id;
+    if (guardado && SEMS_ID.test(guardado)) { const d = await semsEstado(store, guardado, opts).catch(() => null); if (tem(d)) return Number(d.totalKwh) || null; }
+    for (const st of await semsInstalacoes(store, opts)) { const d = await semsEstado(store, st.id, opts).catch(() => null); if (tem(d)) { await store.setJSON('sems-sn-' + sn, { id: st.id }); return Number(d.totalKwh) || null; } }
+    return null;
+  }
+  const r = await alpha('/getSumDataForCustomer?sysSn=' + encodeURIComponent(sn), opts);
+  const v = Number(r?.epvtotal ?? r?.epvTotal);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
 export async function handleDaikinPublico(req, path, store, opts = {}) {
   const u = new URL(req.url), s = u.searchParams.get('s') || u.searchParams.get('state') || '', now = opts.now || Date.now();
   const st = STATE.test(s) ? await store.get('daikin-estado-' + s, { type: 'json' }).catch(() => null) : null;

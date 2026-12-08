@@ -96,7 +96,8 @@ nav button.on{color:var(--blue)}
 <script src="/toc-invoice.js?v=20261109"></script>
 <script src="/toc.js?v=20261109b"></script>
 <script src="/solucoes.js?v=20261231"></script>
-<script src="/quotes.js?v=20261205b"></script>
+<script src="/poupanca-math.js?v=20261208b"></script><script src="/documentos-pdf.js?v=20261208a"></script><script src="/dossier-pdf.js?v=20261208b"></script><script src="/dossier.js?v=20261208b"></script>
+<script src="/quotes.js?v=20261208a"></script>
 <script src="/empresa.js?v=20261230"></script>
 <script src="/portfolio.js?v=20270113"></script><script src="/instagram.js?v=20270115"></script>
 <script src="/anuncios.js?v=20261225"></script>
@@ -341,7 +342,7 @@ function vObra(){
  else if(V.seg==='mov')body=`<div style="height:12px"></div><div class="grp">${c.t.length?srt(c.t).map(x=>txRow(x)).join(''):'<div class="empty">Sem movimentos nesta obra.</div>'}</div>`;
  else body=`<h2>Acerto de IVA</h2><div class="grp">${kv('IVA cobrado ao cliente',eur(c.ivaLiq))}${kv('IVA suportado nas faturas',eur(-c.fi))}${kv(c.ivaEst>=0?'A entregar ao Estado':'Crédito de IVA',sg(c.ivaEst),'tot')}</div>
  <p class="note">Valor sem IVA da obra ${eur(c.base)}. Depois de pagar fornecedores e entregar o IVA, o líquido previsto é ${eur(c.lucro)}.</p>`;
- return`<button class="back" data-a="back">${ic('back')}Obras</button><h1 style="margin-top:2px">${esc(o.name)}</h1><div class="sub" style="margin:-8px 0 14px">${esc(o.client)} · ${STAT[o.status]}</div>${hero(c,o.status==='concluida'?'Lucro da obra':'Lucro previsto da obra')}${o.antiga?`<div class="q-card"><b>Obra anterior à app</b><p class="note">Não entra nos totais, na caixa nem no IVA: fica só como histórico.</p><button class="link" data-a="antiga" data-id="${esc(o.id)}">Voltar a contar nos totais</button></div>`:semMaterial(c)?`<div class="q-card" style="border-color:var(--red,#d33)"><b>Sem materiais registados</b><p class="note">Esta obra está concluída mas não tem faturas de material, por isso o lucro está inflacionado. Registe as faturas ou, se a obra é anterior à app, marque-a para não contar nos totais.</p><button class="btn alt" data-a="antiga" data-id="${esc(o.id)}">É anterior à app (não contar nos totais)</button></div>`:''}${acts(o.id)}
+ return`<button class="back" data-a="back">${ic('back')}Obras</button><h1 style="margin-top:2px">${esc(o.name)}</h1><div class="sub" style="margin:-8px 0 14px">${esc(o.client)} · ${STAT[o.status]}</div>${hero(c,o.status==='concluida'?'Lucro da obra':'Lucro previsto da obra')}${typeof dossierBtn==='function'?dossierBtn(o):''}${o.antiga?`<div class="q-card"><b>Obra anterior à app</b><p class="note">Não entra nos totais, na caixa nem no IVA: fica só como histórico.</p><button class="link" data-a="antiga" data-id="${esc(o.id)}">Voltar a contar nos totais</button></div>`:semMaterial(c)?`<div class="q-card" style="border-color:var(--red,#d33)"><b>Sem materiais registados</b><p class="note">Esta obra está concluída mas não tem faturas de material, por isso o lucro está inflacionado. Registe as faturas ou, se a obra é anterior à app, marque-a para não contar nos totais.</p><button class="btn alt" data-a="antiga" data-id="${esc(o.id)}">É anterior à app (não contar nos totais)</button></div>`:''}${acts(o.id)}
  <div class="seg obra-seg">${[['contas','Contas'],['equip','Equipamentos'+((o.eqs||[]).length?' ('+o.eqs.length+')':'')],['material','Material'+((o.material||[]).length?' ('+(o.material.filter(m=>m.estado==='chegou').length)+'/'+o.material.length+')':'')],['recebimentos','Recebimentos'],['faturas','Faturas'],['mao_obra','Mão de obra'],['mov','Movimentos'],['iva','IVA'],['fotos','Fotos']].map(([k,l])=>`<button class="${V.seg===k?'on':''}" data-a="seg" data-id="${k}">${l}</button>`).join('')}</div>${body}`;
 }
 
@@ -671,7 +672,7 @@ document.addEventListener('click',async e=>{
   // Mantém os dados que não estão no formulário, como o orçamento de origem e os custos previstos.
   const old=S.obras.find(y=>y.id===D.id)||{};
   const o={...old,id:D.id||uid(),name:D.name.trim(),client:(D.client||'').trim()||'Sem cliente',status:D.status||'em_curso',valor:num(D.valor),phone:D.phone||'',email:(D.email||'').trim(),nif:(D.nif||'').trim(),address:(D.address||'').trim(),done:D.done||'',equip:D.equip||[],plano,antiga:!!D.antiga};
-  const i=S.obras.findIndex(y=>y.id===o.id);i<0?S.obras.push(o):S.obras[i]=o;save();D=null;sheet();
+  const i=S.obras.findIndex(y=>y.id===o.id);i<0?S.obras.push(o):S.obras[i]=o;save();D=null;sheet();if(typeof dossierAoConcluir==='function')dossierAoConcluir(old.status,o);
   // A obra com fotos passa a aparecer (ou deixa de aparecer) nas propostas quando muda de estado.
   if(o.port&&typeof pfPublish==='function')pfPublish().catch(()=>{})}
  else if(a==='delobra'){if(!confirm('Eliminar a obra e todos os seus movimentos?'))return;stkDevolverObra(S.obras.find(o=>o.id===D.id));stkApagarFatura(S.inv.filter(v=>v.obra===D.id).map(v=>v.id));S.obras=S.obras.filter(o=>o.id!==D.id);S.tx=S.tx.filter(x=>x.obra!==D.id);S.inv=S.inv.filter(v=>v.obra!==D.id);V.obra=null;save();if(D.port&&typeof pfPublish==='function')pfPublish().catch(()=>{});D=null;sheet()}

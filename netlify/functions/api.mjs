@@ -169,6 +169,10 @@ export default async (req) => {
     const { handlePortfolio } = await import('../lib/portfolio.mjs');
     return handlePortfolio(req, path, store);
   }
+  if (path.startsWith('dossier/')) {
+    const { handleDossier } = await import('../lib/dossier.mjs');
+    return handleDossier(req, path, store);
+  }
   if (path.startsWith('pv/')) {
     const { handlePv } = await import('../lib/pv.mjs');
     return handlePv(req, path);

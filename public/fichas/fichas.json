@@ -214,5 +214,104 @@
   "ficheiro": "mitsubishi-ecodan-r290-8-12kw.pdf",
   "garantia": "",
   "fonte": "library.mitsubishielectric.co.uk"
+ },
+ {
+  "id": "alphaess-smile-m5",
+  "marca": "AlphaESS",
+  "serie": "SMILE-M5 (5 kW monofásico) e baterias M-BAT-5P",
+  "match": "smile-?m5|m-?bat-?5",
+  "ficheiro": "alphaess-smile-m5.pdf",
+  "garantia": "10 anos",
+  "fonte": "solarproof.com.au (cópia da ficha AlphaESS, 2025)"
+ },
+ {
+  "id": "alphaess-smile-g3-t15-t20",
+  "marca": "AlphaESS",
+  "serie": "SMILE-G3-T15 / T20 (trifásico) e baterias 9.3 kWh",
+  "match": "smile-?g3-?t ?(15|20)",
+  "ficheiro": "alphaess-smile-g3-t15-t20.pdf",
+  "garantia": "10 anos",
+  "fonte": "solarproof.com.au (cópia da ficha AlphaESS)"
+ },
+ {
+  "id": "alphaess-stax",
+  "marca": "AlphaESS",
+  "serie": "Stax M30 / M50 (comercial)",
+  "match": "stax",
+  "ficheiro": "alphaess-stax-m30-m50.pdf",
+  "garantia": "10 anos",
+  "fonte": "solarproof.com.au (cópia da ficha AlphaESS, 2026)"
+ },
+ {
+  "id": "goodwe-lynx-home-d",
+  "marca": "GoodWe",
+  "serie": "Bateria Lynx Home D (alta tensão, LX D5.0-10)",
+  "match": "lynx.*(home d|\bd\b)|lx ?d ?5",
+  "ficheiro": "goodwe-lynx-home-d.pdf",
+  "garantia": "",
+  "fonte": "onsaplus.eu (cópia da ficha GoodWe)"
+ },
+ {
+  "id": "byd-lvs",
+  "marca": "BYD",
+  "serie": "Battery-Box Premium LVS",
+  "match": "byd.*lvs",
+  "ficheiro": "byd-lvs.pdf",
+  "garantia": "10 anos",
+  "fonte": "bydbatterybox.com"
+ },
+ {
+  "id": "byd-lvl",
+  "marca": "BYD",
+  "serie": "Battery-Box Premium LVL",
+  "match": "byd.*lvl",
+  "ficheiro": "byd-lvl.pdf",
+  "garantia": "10 anos",
+  "fonte": "cópia da ficha BYD"
+ },
+ {
+  "id": "daikin-perfera-ftxm-r",
+  "marca": "Daikin",
+  "serie": "Ar condicionado Perfera mural FTXM-R",
+  "match": "perfera|ftxm",
+  "ficheiro": "daikin-perfera-ftxm-r.pdf",
+  "garantia": "",
+  "fonte": "cópia da ficha Daikin"
+ },
+ {
+  "id": "daikin-sensira-ftxf",
+  "marca": "Daikin",
+  "serie": "Ar condicionado Sensira mural FTXF",
+  "match": "sensira|ftxf",
+  "ficheiro": "daikin-sensira-ftxf.pdf",
+  "garantia": "",
+  "fonte": "cópia da ficha Daikin (Daikin Europe)"
+ },
+ {
+  "id": "daikin-emura-ftxj",
+  "marca": "Daikin",
+  "serie": "Ar condicionado Emura mural FTXJ",
+  "match": "emura|ftxj",
+  "ficheiro": "daikin-emura-ftxj.pdf",
+  "garantia": "",
+  "fonte": "costco.co.uk (cópia da ficha Daikin)"
+ },
+ {
+  "id": "mitsubishi-msz-ln",
+  "marca": "Mitsubishi Electric",
+  "serie": "Ar condicionado Kirigamine Style MSZ-LN",
+  "match": "msz-?ln",
+  "ficheiro": "mitsubishi-msz-ln.pdf",
+  "garantia": "",
+  "fonte": "library.mitsubishielectric.co.uk"
+ },
+ {
+  "id": "lg-artcool-dualcool",
+  "marca": "LG",
+  "serie": "Ar condicionado ARTCOOL Mirror, DUALCOOL Deluxe e Standard Plus",
+  "match": "artcool|dualcool|\b(ac|dc|pc)(09|12|18|24)",
+  "ficheiro": "lg-artcool-dualcool.pdf",
+  "garantia": "",
+  "fonte": "catálogo LG 2021 (páginas das especificações)"
  }
 ]

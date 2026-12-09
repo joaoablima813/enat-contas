@@ -116,7 +116,7 @@ Regras:
 - "total" é o valor total do documento com IVA, sempre positivo (para recibos, o valor recebido).
 - "liquida": só nos recibos, os documentos (faturas) que o recibo paga e o valor pago de cada um. Vazio nos outros.
 - "extrato": só em extratos de conta corrente. "saldo" é o valor que o cliente deve no fim do extrato (positivo se deve).
-  "pendentes" são as faturas ainda por pagar segundo o extrato (com o valor em aberto). Se o extrato não separar, põe as faturas que não têm pagamento correspondente.
+  "pendentes" são as faturas ainda por pagar segundo o extrato (com o valor em aberto). Se o extrato não separar, põe as faturas que não têm pagamento correspondente. A soma dos valores dos "pendentes" tem de dar o "saldo": confere e não deixes nenhuma fatura em aberto de fora.
 - Um PDF pode ter vários documentos: devolve um por documento. Se for um texto de email que só anuncia um documento, devolve o que for possível (tipo, número, valor, data).
 - Números de documento como aparecem (ex.: "FT 2026/491", "RC 2026/88"). Valores com ponto decimal (ex.: 8566.74).
 - Se não for nenhum destes documentos, devolve {"documentos":[]}. Não inventes valores; usa null.`;
@@ -198,7 +198,8 @@ export function contas(est) {
   for (const d of docs) {
     const c = out[d.forn]; if (!c) continue;
     if (d.tipo === 'fatura' || d.tipo === 'fatura-recibo') {
-      const k = numKey(d.numero);
+      // Sem número e com o mesmo valor do saldo de um extrato: é o extrato lido como fatura, não conta.
+      if (!d.numero && d.total != null && docs.some((x) => x.forn === d.forn && x.tipo === 'extrato' && x.extrato && Math.abs((Number(x.extrato.saldo) || 0) - d.total) < 0.01)) continue;
       const ja = c.faturas.find((x) => mesmaFatura(x, d)) || (!d.numero && d.total != null && c.faturas.find((x) => !x.numero && x.data === d.data && Math.abs((x.total || 0) - d.total) < 0.01));
       if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (ja.total == null) ja.total = d.total; continue; }
       c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo' });
@@ -208,12 +209,10 @@ export function contas(est) {
   }
   for (const m of Object.values(est.emails || {})) if (m.forn && out[m.forn]) out[m.forn].emails.push({ data: m.data, assunto: m.assunto, de: m.deNome || m.de, estado: m.estado, nota: m.nota });
   for (const c of Object.values(out)) {
-    // Extrato: a lista de pendentes só conta se a soma bater com o saldo (senão a leitura falhou e não se tira conclusões).
+    // Extrato de conta corrente: é só informação (saldo e faturas que o fornecedor dava como pendentes nessa data).
+    // Não entra nas contas: a dívida é sempre faturas menos recibos (e notas de crédito) do mesmo fornecedor.
     const okExt = (e) => e && e.saldo != null && (e.pendentes || []).length && Math.abs((e.pendentes || []).reduce((s, p) => s + (Number(p.valor) || 0), 0) - e.saldo) <= 1;
     if (c.extrato) c.extrato.confere = !!okExt(c.extrato);
-    const ext = okExt(c.extrato) ? c.extrato : (c.extratos || []).filter(okExt).sort((a, b) => String(b.data).localeCompare(String(a.data)))[0] || null, pendOf = (f) => (ext?.pendentes || []).find((p) => mesmaFatura({ numero: p.numero, total: p.valor, data: p.data }, f));
-    // Faturas que só aparecem no extrato (pendentes) entram também na lista.
-    for (const p of ext?.pendentes || []) if (p.numero && !c.faturas.some((f) => mesmaFatura(f, { numero: p.numero, total: p.valor, data: p.data }))) c.faturas.push({ numero: p.numero, data: p.data, total: p.valor, soExtrato: true });
     // Recibos sem a lista de faturas: pagam a fatura por pagar (anterior ao recibo) com o mesmo valor.
     const porValor = new Map();
     for (const rc of c.recibos.filter((x) => !(x.liquida || []).length && x.total != null).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
@@ -226,12 +225,12 @@ export function contas(est) {
       if (man) { f.pago = !!man.pago; f.pagoEm = man.em || null; f.como = 'marcada na app'; }
       else if (f.fr) { f.pago = true; f.pagoEm = f.data; f.como = 'fatura-recibo'; }
       else if (rec) { f.pago = true; f.pagoEm = rec.data; f.como = 'recibo ' + (rec.numero || ''); }
-      else if (ext && (ext.pendentes || []).length && String(ext.data) >= String(f.data || '')) { f.pago = !pendOf(f); f.pagoEm = f.pago ? null : null; f.como = f.pago ? 'não consta como pendente no extrato de ' + ext.data : 'pendente no extrato de ' + ext.data; }
-      else { f.pago = false; f.como = ''; }
-      const aberto = !f.pago ? pendOf(f)?.valor : null;
-      f.aberto = f.pago ? 0 : r2(Number(aberto ?? f.total) || 0);
+      else { f.pago = false; f.como = 'sem recibo'; }
+      f.aberto = f.pago ? 0 : r2(Number(f.total) || 0);
       if (f.pago) c.pago += Number(f.total) || 0; else c.divida += f.aberto;
     }
+    // Faturas que o último extrato dava como pendentes, com o estado de hoje (pelos recibos).
+    if (c.extrato) c.extrato.pendentes = (c.extrato.pendentes || []).map((p) => { const f = c.faturas.find((x) => mesmaFatura(x, { numero: p.numero, total: p.valor, data: p.data })); return { ...p, pago: !!f?.pago, como: f ? (f.pago ? f.como : 'por pagar') : 'fatura não encontrada nos emails nem na app' }; });
     const nc = c.notas.reduce((s, n) => s + (Number(n.total) || 0), 0);
     c.nc = r2(nc); c.divida = r2(Math.max(0, c.divida - nc)); c.pago = r2(c.pago);
     c.faturas.sort((a, b) => String(b.data).localeCompare(String(a.data)));

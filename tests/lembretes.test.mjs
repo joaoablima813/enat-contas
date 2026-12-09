@@ -75,6 +75,21 @@ test('run: old proposals find their link in the sent PDF, and a reminder that co
   assert.equal((await runLembretes(store, now + 40 * 60e3, deps)).sent, 0, 'and only once');
 });
 
+test('run: WhatsApp template not approved yet (132001) → no retry for 6 hours, then tries again', async () => {
+  const blobs = new Map([['proposta-link-7', { token: 't7' }]]), store = { get: async (k) => blobs.get(k) ?? null, setJSON: async (k, v) => blobs.set(k, v) };
+  let tent = 0, aprovado = false;
+  const semEmail = { ...doc(), email: '' };
+  const deps = { load: async () => ({ rows: [{ id: 7, document: semEmail }], events: [{ quoteId: 7, kind: 'enviado', at: at(4.5) }] }), mail: async () => {}, waOn: true,
+    wa: async () => { tent++; if (!aprovado) throw new Error('whatsapp 404 132001 (#132001) Template name does not exist in the translation'); }, record: async () => {}, push: async () => {} };
+  assert.equal((await runLembretes(store, now, deps)).sent, 0);
+  assert.equal((await runLembretes(store, now + 20 * 60e3, deps)).sent, 0);
+  assert.equal((await runLembretes(store, now + 5 * 3600e3, deps)).sent, 0);
+  assert.equal(tent, 1, 'only one failed attempt in 6 hours');
+  aprovado = true;
+  assert.equal((await runLembretes(store, now + 6.5 * 3600e3, deps)).sent, 1, 'sent once the template is approved');
+  assert.equal(tent, 2);
+});
+
 test('run: old unanswered proposals (still valid) get the 10-day reminder, one email per client', async () => {
   const blobs = new Map([['proposta-link-5', { token: 't5' }], ['proposta-link-6', { token: 't6' }]]), store = { get: async (k) => blobs.get(k) ?? null, setJSON: async (k, v) => blobs.set(k, v) };
   const mails = [], recs = [];

@@ -154,6 +154,8 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
   const origin = process.env.URL || 'https://enat-contas.netlify.app';
   let n = 0;
   const cache = {};
+  // Modelo ainda em análise na Meta (erro 132001): não insistir a cada 20 minutos; volta a tentar 6 horas depois.
+  const waPausa = (await store.get('wa-modelos-pausa', { type: 'json' }).catch(() => null)) || {};
   for (const x of todo) {
     const token = await linkOf(store, { id: x.quote, document: x.doc }, cache);
     if (!token) { console.error('lembrete sem link', x.quote); continue; }
@@ -164,7 +166,13 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
     if (quem.split('|')[1] && sent[quem] && now - sent[quem] < 7 * D) { sent[x.key] = now; await store.setJSON('lembretes-enviados', sent); continue; }
     if (EMAIL.test(to) && to.length <= 320) { const m = emailText(x.step, v); try { await mail(to, m.subject, m.text, origin, m.label); vias.push('email'); } catch (err) { console.error('lembrete email', err?.code || err?.message); } }
     const tel = waNumber(d.contact);
-    if (waOn && tel) { try { await wa(tel, waTemplate(x.step, v, token)); vias.push('WhatsApp'); } catch (err) { console.error('lembrete whatsapp', err?.message); } }
+    if (waOn && tel && !(waPausa[x.step] > now)) {
+      try { await wa(tel, waTemplate(x.step, v, token)); vias.push('WhatsApp'); }
+      catch (err) {
+        console.error('lembrete whatsapp', err?.message);
+        if (/\b132001\b/.test(String(err?.message))) { waPausa[x.step] = now + 6 * 3600e3; await store.setJSON('wa-modelos-pausa', waPausa).catch(() => {}); }
+      }
+    }
     if (!vias.length) continue;
     n++;
     sent[x.key] = now;

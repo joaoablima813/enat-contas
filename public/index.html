@@ -751,7 +751,9 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.k;
  if(t.id==='oq'){V.oq=t.value;navEntries[navIndex].v=navView();$('#olist').innerHTML=obrasList();return}
  if(t.id==='cq'){V.cq=t.value;navEntries[navIndex].v=navView();$('#clist').innerHTML=clientsList();return}
  if(t.dataset?.plan!==undefined&&D?.plano){D.plano[+t.dataset.plan][t.dataset.field]=t.dataset.field==='pct'?num(t.value):t.value;return}
- if(t.dataset&&t.dataset.i!==undefined&&D&&D.items){D.items[+t.dataset.i].cat=t.value;return}
+ if(t.dataset&&t.dataset.i!==undefined&&D&&D.items){const i=D.items[+t.dataset.i],was=D.kind==='inv'&&!i.man&&stkEhMetro(i);i.cat=t.value;
+  // Passou a ser vendido ao metro (ou deixou de ser): refaz os metros e o que foi gasto e mostra os campos certos.
+  if(D.kind==='inv'&&!i.man&&!D.dup&&stkEhMetro(i)!==was){if(stkEhMetro(i)){if(!(i.m>0))i.m=stkMetros(i);i.use=i.m??null}else i.use=i.qty;sheet()}return}
  if(t.dataset?.pcat!==undefined){const p=products().find(p=>p.key===t.dataset.pcat);if(p){p.buys.forEach(b=>b.i.cat=t.value);save()}return}
  if(t.dataset?.labor!==undefined&&D?.entries){D.entries[+t.dataset.labor][t.dataset.field]=t.value;return}
  if(k&&D)D[k]=t.type==='checkbox'?t.checked:t.value});

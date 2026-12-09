@@ -561,3 +561,20 @@ test('Faturas tab: every supplier invoice with search and paid / unpaid, chosen 
  assert.equal(run('D.kind'),'fatpend');assert.match(run('fatPendSheet()'),/Velha[\s\S]*Já paga[\s\S]*Não paga/);
  run("S.inv.find(v=>v.id==='f3').pago=0");assert.equal(run('fatPendentes().length'),0);
 });
+
+test('invoice items: cable and cable tray (calha) are counted in metres and the rest goes to stock',()=>{
+ const {run}=app(structuredClone(state));
+ run(`globalThis.d={kind:'inv',obra:'o1',date:'2026-12-09',base:'186',total:'228.78',items:stkPrep([
+  lineItem({name:'Cabo XV 3G2,5',qty:100,unit:'un',unit_price:1.26,total_no_vat:126,vat:23,cat:'Cablagem'}),
+  lineItem({name:'Calha PVC 40x25 2m',qty:10,unit:'un',unit_price:3,total_no_vat:30,vat:23,cat:'Material elétrico'}),
+  lineItem({name:'Calha 60x40',qty:15,unit:'UN',unit_price:2,total_no_vat:30,vat:23,cat:'Material elétrico'})])}`);
+ assert.equal(run('d.items[0].m'),100,'100 × 1,26 € = 100 m');assert.equal(run('d.items[1].m'),20,'10 barras de 2 m');assert.equal(run('d.items[2].m'),15);
+ run('d.items[0].use=30;d.items[1].use=5;d.items[2].use=15');
+ const r=run('stkSplit(d,186)');
+ assert.equal(r.cb,Math.round((30*1.26+5*1.5+30)*100)/100);
+ assert.equal(run('JSON.stringify(stkSplit(d,186).stock.map(s=>[s.unit,s.qty,Math.round(s.cu*100)/100]))'),JSON.stringify([['m',70,1.26],['m',15,1.5]]));
+ assert.match(run('stkResto(d.items[0])'),/fica em stock 70 m/);
+ // rolo sem comprimento escrito: pede os metros em vez de contar mal
+ run(`globalThis.e={kind:'inv',items:stkPrep([lineItem({name:'Cabo solar 6mm2',qty:1,unit:'rl',unit_price:126,total_no_vat:126,vat:23,cat:'Cablagem'})])}`);
+ assert.equal(run('e.items[0].m'),null);assert.match(run('stkResto(e.items[0])'),/Indique os metros na fatura/);
+});

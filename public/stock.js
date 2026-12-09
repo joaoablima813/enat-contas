@@ -7,21 +7,36 @@ const stkR=n=>Math.round(Number(n||0)*1000)/1000;
 const stkN=n=>String(stkR(n)).replace('.',',');
 const stkNum=v=>{const n=Number(String(v??'').trim().replace(/\s/g,'').replace(',','.'));return Number.isFinite(n)?n:null};
 const stkIsM=u=>/^(m|ml|mt|mts|metros?)\.?$/i.test(String(u||'').trim());
-// Metros totais da linha: o valor lido pela IA, a unidade "m" ou o comprimento escrito na descrição (ex.: «rolo 50m»).
+// Metros totais da linha: o valor lido pela IA, a unidade "m" ou o comprimento escrito na descrição (ex.: «rolo 50m»,
+// «calha 40x25 2m» × 10 barras = 20 m). Sem comprimento escrito e com preço baixo por unidade (≤ 15 €), a quantidade
+// da fatura já são os metros (cabo ou calha vendidos ao metro, ex.: 100 × 1,26 €).
 function stkMetros(i){
  const ai=stkNum(i.meters);if(ai&&ai>0)return ai;
  if(stkIsM(i.unit))return i.qty;
  const m=String(i.name||'').match(/(\d+(?:[.,]\d+)?)\s*(?:m|mt|mts|metros?)\b(?!m)/i);
- const per=m?stkNum(m[1]):null;return per&&per>0&&per<=2000?stkR(per*i.qty):null;
+ const per=m?stkNum(m[1]):null;if(per&&per>0&&per<=2000)return stkR(per*i.qty);
+ const pu=+i.unit_price;
+ if(i.qty>0&&pu>0&&pu<=15&&!/^(rl|rolo|bob|cx|caixa|emb)/i.test(String(i.unit||'').trim()))return i.qty;
+ return null;
 }
-// Tubo, cabo e fio contam-se em metros; o resto em unidades da fatura.
-const stkEhMetro=i=>i.man?stkIsM(i.unit):stkIsM(i.unit)||STK_MCAT.has(i.cat)||stkNum(i.meters)>0;
+// Tubo, cabo, fio e calha contam-se em metros (pela categoria ou pelo nome, porque a calha é «Material elétrico»).
+const STK_MNOME=/^\W*(?:mini[- ]?)?(?:calhas?|cabos?|fios?|tubos?|corrugados?|mangueiras?)\b/i;
+const stkEhMetro=i=>i.man?stkIsM(i.unit):stkIsM(i.unit)||STK_MCAT.has(i.cat)||stkNum(i.meters)>0||STK_MNOME.test(String(i.name||''));
 // Prepara as linhas lidas: tudo marcado e tudo gasto, que é o caso mais comum.
 function stkPrep(items){
  for(const i of items){i.on=true;if(stkEhMetro(i)){i.m=stkMetros(i);i.use=i.m}else i.use=i.qty}
  return items;
 }
-const stkTotal=i=>stkEhMetro(i)?(i.m>0?i.m:null):i.qty;
+const stkTotal=i=>stkEhMetro(i)?(i.m>0?i.m:(i.m===undefined?stkMetros(i):null)):i.qty;
+// O que fica em stock desta linha (texto), atualizado enquanto se escrevem os metros gastos.
+function stkResto(i){
+ if(i.on===false)return '';const t=stkTotal(i);if(!t)return stkEhMetro(i)?'<span class="neg">Indique os metros na fatura para fazer as contas.</span>':'';
+ const u=stkNum(i.use),un=stkEhMetro(i)?'m':(i.unit||'un');if(u===null)return '';
+ if(u>t+0.0005)return `<span class="neg">Gastou mais do que tem a fatura (${stkN(t)} ${esc(un)}).</span>`;
+ const r=stkR(t-u),cu=(+i.total||0)/t;
+ return `<span>Nesta obra: ${stkN(u)} ${esc(un)} · ${eur(u*cu)} s/ IVA${r>0.0005?` · fica em stock ${stkN(r)} ${esc(un)} (${eur(r*cu)})`:''}</span>`;
+}
+function stkRestoRefresh(n){const e=document.querySelector(`[data-stk-resto="${n}"]`);if(e&&D?.items?.[n])e.innerHTML=stkResto(D.items[n])}
 // Parte da linha gasta nesta obra (0 a 1). Sem metros conhecidos, conta a linha inteira.
 function stkFrac(i){
  if(i.on===false)return 0;const t=stkTotal(i),u=stkNum(i.use);
@@ -51,7 +66,7 @@ function stkInvRows(d){
  const v=stkVal(d);
  return `<p class="note" style="margin:-4px 6px 10px">Marque o que foi gasto nesta obra. No tubo e no cabo indique os metros gastos. O que não for gasto fica em stock para usar noutra obra.</p><div class="grp">${d.items.map((i,n)=>{
   const m=stkEhMetro(i),on=i.on!==false,t=stkTotal(i);
-  return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} aria-label="Gasto nesta obra"></label><div class="rt"><b>${esc(i.name)}</b><span>${i.qty} ${esc(i.unit)} × ${eur(i.unit_price)} s/ IVA${m&&t?' · '+stkN(t)+' m':''}</span>${hasDisc(i)?`<span class="was">Sem desconto <s>${eur(i.list_price)}</s> · −${esc(r2(i.discount))}%</span>`:''}</div><div class="rr"><b>${eur(i.total)}</b></div>
+  return `<div class="row kv stk-it${on?'':' off'}" style="flex-wrap:wrap"><label class="mat-chk"><input type="checkbox" data-stk-on="${n}" ${on?'checked':''} aria-label="Gasto nesta obra"></label><div class="rt"><b>${esc(i.name)}</b><span>${i.qty} ${esc(i.unit)} × ${eur(i.unit_price)} s/ IVA${m&&t?' · '+stkN(t)+' m · '+eur((+i.total||0)/t)+'/m':''}</span><span data-stk-resto="${n}">${stkResto(i)}</span>${hasDisc(i)?`<span class="was">Sem desconto <s>${eur(i.list_price)}</s> · −${esc(r2(i.discount))}%</span>`:''}</div><div class="rr"><b>${eur(i.total)}</b></div>
   ${on?`<div class="eq-g2" style="width:100%;margin-top:6px">${m?`<label class="q-field"><span>Metros gastos nesta obra</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}" placeholder="${t?stkN(t):'Ex.: 20'}"></label><label class="q-field"><span>Metros na fatura</span><input data-stk-m="${n}" inputmode="decimal" value="${esc(i.m?stkN(i.m):'')}" placeholder="Ex.: 50"></label>`:(i.qty>1?`<label class="q-field"><span>Quantidade gasta (de ${stkN(i.qty)} ${esc(i.unit)})</span><input data-stk-use="${n}" inputmode="decimal" value="${esc(i.use==null?'':stkN(i.use))}"></label>`:'')}</div>`:''}
   <select data-i="${n}" style="width:100%;margin-top:6px;border:0;background:var(--chip);border-radius:9px;padding:8px">${opt(CATS.map(c=>[c,c]),i.cat)}</select></div>`}).join('')}</div>
  <div class="grp" id="stk-sum">${stkSumHtml(v)}</div>`;
@@ -95,8 +110,14 @@ function stkObraSection(o){
 }
 // Folha para escolher o material do stock gasto numa obra.
 function stkSheet(d){
- const L=stkDisp(),o=S.obras.find(x=>x.id===d.obra);
- return `<div class="grab"></div><h3>Usar material do stock</h3><p class="note" style="margin:-6px 4px 12px">Obra: ${esc(o?.name||'')}. Indique quanto gastou de cada artigo.</p><div class="grp">${L.length?L.map(s=>`<div class="row kv" style="flex-wrap:wrap"><div class="rt"><b>${esc(s.name)}</b><span>Em stock: ${stkLinha(s)}</span><span>${esc(s.store||'')}${s.date?' · '+esc(fd(s.date)):''}</span></div><label class="q-field" style="width:100%;margin-top:6px"><span>${s.unit==='m'?'Metros gastos':'Quantidade gasta'}</span><input data-stk-q="${esc(s.id)}" inputmode="decimal" value="${esc(d.q[s.id]??'')}" placeholder="0"></label></div>`).join(''):'<div class="empty">Sem material em stock.</div>'}</div>
+ const L=stkDisp(),o=S.obras.find(x=>x.id===d.obra),G=new Map();
+ // Agrupado por fatura (a mais recente primeiro): abre-se a fatura e escolhe-se o material a debitar nesta obra.
+ for(const s of L){const k=s.inv||'_'+(s.store||'');if(!G.has(k))G.set(k,[]);G.get(k).push(s)}
+ const grupos=[...G.values()].sort((a,b)=>String(b[0].date||'').localeCompare(String(a[0].date||'')));
+ const item=s=>`<div class="row kv" style="flex-wrap:wrap"><div class="rt"><b>${esc(s.name)}</b><span>Em stock: ${stkLinha(s)}</span></div><label class="q-field" style="width:100%;margin-top:6px"><span>${s.unit==='m'?`Metros gastos (máx. ${stkN(s.qty)})`:`Quantidade gasta (máx. ${stkN(s.qty)})`}</span><input data-stk-q="${esc(s.id)}" inputmode="decimal" value="${esc(d.q[s.id]??'')}" placeholder="0"></label></div>`;
+ const grupo=(g,n)=>{const v=(S.inv||[]).find(x=>x.id===g[0].inv),tot=g.reduce((a,s)=>a+s.qty*s.cu,0),cab=[v?.number,g[0].date&&fd(g[0].date)].filter(Boolean).map(esc).join(' · ');
+  return `<details class="grp"${n===0||g.some(s=>d.q[s.id])?' open':''}><summary class="row kv" style="cursor:pointer"><div class="rt"><b>${esc(g[0].store||'Sem fatura')}</b><span>${cab}${cab?' · ':''}${g.length} artigo${g.length>1?'s':''} em stock</span></div><div class="rr"><b>${eur(tot)}</b><span>s/ IVA</span></div></summary>${g.map(item).join('')}</details>`};
+ return `<div class="grab"></div><h3>Usar material do stock</h3><p class="note" style="margin:-6px 4px 12px">Obra: ${esc(o?.name||'')}. Abra a fatura e indique quanto gastou de cada artigo nesta obra. O resto continua em stock.</p>${L.length?grupos.map(grupo).join(''):'<div class="grp"><div class="empty">Sem material em stock.</div></div>'}
  <button class="btn" data-stk="gravar">Adicionar à obra</button><button class="btn alt" data-a="close">Cancelar</button>`;
 }
 // Vista geral do stock (Início → Material).
@@ -124,8 +145,8 @@ document.addEventListener('input',ev=>{
  const t=ev.target,ds=t.dataset||{};
  if(ds.stkQ!==undefined&&D?.kind==='stk'){D.q[ds.stkQ]=t.value;return}
  if(D?.kind!=='inv')return;
- if(ds.stkUse!==undefined){D.items[+ds.stkUse].use=stkNum(t.value);stkSumRefresh()}
- else if(ds.stkM!==undefined){const i=D.items[+ds.stkM];const m=stkNum(t.value);const was=i.m;i.m=m>0?m:null;if(i.use==null||i.use===was)i.use=i.m;stkSumRefresh()}
+ if(ds.stkUse!==undefined){D.items[+ds.stkUse].use=stkNum(t.value);stkRestoRefresh(+ds.stkUse);stkSumRefresh()}
+ else if(ds.stkM!==undefined){const i=D.items[+ds.stkM];const m=stkNum(t.value);const was=i.m;i.m=m>0?m:null;if(i.use==null||i.use===was){i.use=i.m;const u=document.querySelector(`[data-stk-use="${ds.stkM}"]`);if(u)u.value=i.m==null?'':stkN(i.m)}stkRestoRefresh(+ds.stkM);stkSumRefresh()}
 });
 document.addEventListener('change',ev=>{
  const t=ev.target;if(t.dataset?.stkOn===undefined||D?.kind!=='inv')return;

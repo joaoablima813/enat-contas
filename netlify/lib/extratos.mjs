@@ -213,18 +213,21 @@ export function contas(est) {
     // Não entra nas contas: a dívida é sempre faturas menos recibos (e notas de crédito) do mesmo fornecedor.
     const okExt = (e) => e && e.saldo != null && (e.pendentes || []).length && Math.abs((e.pendentes || []).reduce((s, p) => s + (Number(p.valor) || 0), 0) - e.saldo) <= 1;
     if (c.extrato) c.extrato.confere = !!okExt(c.extrato);
-    // Recibos sem a lista de faturas: pagam a fatura por pagar (anterior ao recibo) com o mesmo valor.
+    // Recibos sem a lista de faturas: pagam a fatura (anterior ao recibo) com o mesmo valor. Primeiro a que já foi marcada
+    // como paga na app (o recibo vem confirmar esse pagamento), para não pagar outra fatura do mesmo valor por engano.
+    const manPaga = (x) => (est.manual?.[c.id + '|' + numKey(x.numero)]?.pago ? 1 : 0);
     const porValor = new Map();
     for (const rc of c.recibos.filter((x) => !(x.liquida || []).length && x.total != null).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
-      const f = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9') && Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => String(a.data).localeCompare(String(b.data)))[0];
+      const f = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9') && Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => manPaga(b) - manPaga(a) || String(a.data).localeCompare(String(b.data)))[0];
       if (f) porValor.set(f, rc);
     }
     for (const f of c.faturas) {
       const k = numKey(f.numero), man = est.manual?.[c.id + '|' + k];
       const rec = c.recibos.find((r) => (r.liquida || []).some((x) => mesmaFatura({ numero: x.numero, total: x.valor }, f))) || porValor.get(f);
-      if (man) { f.pago = !!man.pago; f.pagoEm = man.em || null; f.como = 'marcada na app'; }
+      // Paga na app: conta já como paga; quando o recibo chega só confirma (a fatura continua a contar uma vez).
+      if (man) { f.pago = !!man.pago; f.pagoEm = man.em || null; f.como = man.pago && rec ? 'marcada na app · confirmada pelo recibo ' + (rec.numero || '') : man.pago ? 'marcada na app · recibo ainda não chegou' : 'marcada na app'; }
       else if (f.fr) { f.pago = true; f.pagoEm = f.data; f.como = 'fatura-recibo'; }
-      else if (rec) { f.pago = true; f.pagoEm = rec.data; f.como = 'recibo ' + (rec.numero || ''); }
+      else if (rec) { f.pago = true; f.pagoEm = rec.data; f.como = 'recibo ' + (rec.numero || ''); if (porValor.get(f) === rec) f.rv = { numero: rec.numero || '', data: rec.data, total: rec.total }; }
       else { f.pago = false; f.como = 'sem recibo'; }
       f.aberto = f.pago ? 0 : r2(Number(f.total) || 0);
       if (f.pago) c.pago += Number(f.total) || 0; else c.divida += f.aberto;

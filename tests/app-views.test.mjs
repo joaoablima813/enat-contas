@@ -578,3 +578,14 @@ test('invoice items: cable and cable tray (calha) are counted in metres and the 
  run(`globalThis.e={kind:'inv',items:stkPrep([lineItem({name:'Cabo solar 6mm2',qty:1,unit:'rl',unit_price:126,total_no_vat:126,vat:23,cat:'Cablagem'})])}`);
  assert.equal(run('e.items[0].m'),null);assert.match(run('stkResto(e.items[0])'),/Indique os metros na fatura/);
 });
+
+test('extratos: invoice paid in the app counts as paid; a later receipt only confirms it (never twice)',()=>{
+ const {run}=app(structuredClone(state));
+ run(`S.inv=[{id:'va',store:'ERGES',nif:'507718275',number:'FT 2026/101',date:'2026-10-02',tx:'ta',pago:1,pagoEm:'2026-10-05'}];S.tx=[...S.tx,{id:'ta',type:'fatura',total:500,base:406.5,iva:93.5,date:'2026-10-02'}];
+  EXT.d={contas:{erges:{id:'erges',nome:'ERGES',faturas:[{numero:'FT 2026/100',data:'2026-10-01',total:500,pago:false,aberto:500}],recibos:[],notas:[],extrato:null,emails:[],pago:0,divida:500}}}`);
+ let c=run('extContas().erges');assert.equal(c.pago,500);assert.equal(c.divida,500);assert.match(c.faturas.find(f=>f.numero==='FT 2026/101').como,/paga na app/);
+ // servidor ligou pelo valor o recibo à FT 100 (não sabia que a FT 101 foi paga na app)
+ run(`EXT.d.contas.erges.faturas=[{numero:'FT 2026/100',data:'2026-10-01',total:500,pago:true,aberto:0,como:'recibo RC 2026/50',rv:{numero:'RC 2026/50',data:'2026-10-06',total:500}},{numero:'FT 2026/101',data:'2026-10-02',total:500,pago:false,aberto:500}]`);
+ c=run('extContas().erges');assert.equal(c.pago,500);assert.equal(c.divida,500,'not discounted twice');
+ assert.equal(c.faturas.find(f=>f.numero==='FT 2026/100').pago,false);assert.match(c.faturas.find(f=>f.numero==='FT 2026/101').como,/confirmada pelo recibo RC 2026\/50/);
+});

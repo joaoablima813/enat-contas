@@ -24,3 +24,20 @@ test('conta corrente: a dívida é faturas menos recibos; o extrato é só infor
   assert.equal(c.extrato.saldo, 7343.62);
   assert.deepEqual(c.extrato.pendentes.map((p) => p.pago), [false, true, true, false], 'extrato mostra o estado de hoje de cada fatura');
 });
+
+test('conta corrente: fatura paga na app conta já como paga; o recibo que chega depois só confirma', () => {
+  const docs = [
+    doc('1', 'fatura', 'FT 2026/100', '2026-10-01', 500),
+    doc('2', 'fatura', 'FT 2026/101', '2026-10-02', 500),
+  ];
+  const est = { docs: Object.fromEntries(docs.map((d) => [d.id, d])), emails: {}, manual: { 'erges|FT2026/101': { pago: true, em: '2026-10-05' } } };
+  let c = contas(est).erges;
+  assert.equal(c.divida, 500); assert.equal(c.pago, 500);
+  assert.match(c.faturas.find((f) => f.numero === 'FT 2026/101').como, /recibo ainda não chegou/);
+  // chega um recibo de 500 € sem lista de faturas: é da FT 101 (já paga na app), não paga a FT 100
+  est.docs['3'] = doc('3', 'recibo', 'RC 2026/50', '2026-10-06', 500);
+  c = contas(est).erges;
+  assert.equal(c.divida, 500, 'não desconta 2 vezes'); assert.equal(c.pago, 500);
+  assert.equal(c.faturas.find((f) => f.numero === 'FT 2026/100').pago, false);
+  assert.match(c.faturas.find((f) => f.numero === 'FT 2026/101').como, /confirmada pelo recibo RC 2026\/50/);
+});

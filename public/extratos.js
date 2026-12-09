@@ -35,14 +35,21 @@ function extContas(){
  const C=JSON.parse(JSON.stringify((EXT.d&&EXT.d.contas)||{}));
  for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k])continue;const c=C[k],tot=Number(fatTx(v).total)||0;
   const f=c.faturas.find(x=>!x.app&&extMesma(x,{numero:v.number,total:tot,data:v.date}));
-  if(f){f.app=v.id;if(f.total==null)f.total=tot;if(fatPaga(v)&&!f.pago){f.pago=true;f.pagoEm=v.pagoEm||null;f.como='marcada como paga na app';f.aberto=0}}
-  else c.faturas.push({numero:v.number||'(sem número)',data:v.date,total:tot,pago:fatPaga(v),pagoEm:v.pagoEm||null,como:'registada na app',aberto:fatPaga(v)?0:tot,app:v.id});
+  if(f){f.app=v.id;if(f.total==null)f.total=tot;if(fatPaga(v)&&!f.pago){f.pago=true;f.pagoEm=v.pagoEm||null;f.como='paga na app · recibo ainda não chegou';f.semRecibo=true;f.aberto=0}}
+  else c.faturas.push({numero:v.number||'(sem número)',data:v.date,total:tot,pago:fatPaga(v),pagoEm:v.pagoEm||null,como:fatPaga(v)?'paga na app · ainda não chegou por email':'registada na app',semRecibo:fatPaga(v),aberto:fatPaga(v)?0:tot,app:v.id});
+ }
+ // Recibo sem lista de faturas, ligado pelo valor a uma fatura que não foi paga na app: se outra fatura com o mesmo valor
+ // já foi paga na app e espera o recibo, o recibo é dessa (confirma o pagamento) e não paga a outra (não desconta 2×).
+ for(const c of Object.values(C))for(const f of c.faturas.filter(x=>x.rv&&!x.semRecibo)){
+  const a=c.faturas.find(x=>x!==f&&x.semRecibo&&Math.abs((Number(x.total)||0)-(Number(f.rv.total)||0))<=0.01&&String(x.data||'')<=String(f.rv.data||'9'));if(!a)continue;
+  const ap=f.app&&(S.inv||[]).find(v=>v.id===f.app);if(ap&&fatPaga(ap))continue;
+  a.semRecibo=false;a.como='paga na app · confirmada pelo recibo '+f.rv.numero;f.pago=false;f.pagoEm=null;f.como='sem recibo';f.aberto=Number(f.total)||0;delete f.rv;
  }
  for(const c of Object.values(C)){c.pago=c.faturas.filter(f=>f.pago).reduce((s,f)=>s+(Number(f.total)||0),0);c.divida=Math.max(0,c.faturas.filter(f=>!f.pago).reduce((s,f)=>s+(Number(f.aberto??f.total)||0),0)-(Number(c.nc)||0));c.faturas.sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))}
  return C;
 }
 function extSyncApp(){
- const C=(EXT.d&&EXT.d.contas)||{};let mud=false;
+ const C=extContas();let mud=false;
  for(const v of S.inv||[]){const k=extFornInv(v);if(!k||!C[k]||fatPaga(v))continue;const f=C[k].faturas.find(x=>x.pago&&extMesma(x,{numero:v.number,total:Number(fatTx(v).total)||0,data:v.date}));
   if(f&&f.como&&!/app/.test(f.como)){v.pago=1;v.pagoEm=f.pagoEm||new Date().toISOString().slice(0,10);mud=true}}
  if(mud)save();

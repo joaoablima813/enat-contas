@@ -140,8 +140,9 @@ function leadCallsHtml(l){
   <div class="lead-callx-b"><div class="lead-callx-f"><label class="q-field"><span>Dia</span><input type="date" data-lc="day" data-i="${esc(x.id)}" value="${esc(x.day||'')}"></label><label class="q-field"><span>Hora</span><input type="time" data-lc="time" data-i="${esc(x.id)}" value="${esc(x.time||'')}"></label></div>
   <div class="lead-opts">${res('atendeu','Atendeu','lead-yes')}${res('nao','Não atendeu','lead-no')}</div>
   <label class="q-field"><span>Observações desta chamada</span><textarea data-lc="notes" data-i="${esc(x.id)}" rows="4" maxlength="4000" placeholder="O que foi falado, o que ficou combinado…">${esc(x.notes||'')}</textarea></label>
+  ${x.trans?`<details class="lead-trans"><summary class="link">Ver a conversa transcrita</summary><p class="note" style="white-space:pre-wrap">${esc(x.trans)}</p></details>`:''}
   <button type="button" class="link del" data-la="call-del" data-i="${esc(x.id)}">Eliminar esta chamada</button></div></details>`};
- return`<h2>Chamadas${n?' ('+n+')':''}</h2><p class="note">Registe cada chamada a este cliente, com o resultado e as observações. Toque numa chamada para ver o que deixou escrito.</p>
+ return`<h2>Chamadas${n?' ('+n+')':''}</h2>${typeof chamadaBotao==='function'&&l.id?chamadaBotao(l):''}<p class="note">Registe cada chamada a este cliente, com o resultado e as observações. Toque numa chamada para ver o que deixou escrito.</p>
  <div class="grp lead-calls">${n?c.map((x,i)=>({x,i})).reverse().map(({x,i})=>item(x,i)).join(''):'<div class="empty">Ainda sem chamadas registadas.</div>'}</div>
  <div class="lead-call-add"><button type="button" class="btn alt" data-la="call-add" data-v="atendeu">Registar chamada · Atendeu</button><button type="button" class="btn alt" data-la="call-add" data-v="nao">Registar chamada · Não atendeu</button></div>
  ${l.call==='nao'?`<div class="q-card lead-no-ed">${leadField('Voltar a ligar em (horário em que o cliente quer ser contactado)','callAt','datetime-local')}<p class="note">Chegada esta hora, a app avisa para ligar ao cliente, também no telemóvel com a app fechada (ative em Definições › Notificações no telemóvel).</p></div>`:''}`;
@@ -171,7 +172,7 @@ function leadSave(){
  const l={...leadDraft};LEAD_FIELDS.forEach(k=>l[k]=String(l[k]||'').trim());
  if(!l.solutions.includes(LEAD_PV))l.bill='';
  l.date=/^\d{4}-\d{2}-\d{2}$/.test(l.date)?l.date:leadToday();
- l.calls=(Array.isArray(l.calls)?l.calls:[]).map(c=>({id:String(c.id||uid()),day:/^\d{4}-\d{2}-\d{2}$/.test(c.day)?c.day:'',time:/^\d{2}:\d{2}$/.test(c.time)?c.time:'',result:['atendeu','nao'].includes(c.result)?c.result:'',notes:String(c.notes||'').trim().slice(0,4000)}));
+ l.calls=(Array.isArray(l.calls)?l.calls:[]).map(c=>({id:String(c.id||uid()),day:/^\d{4}-\d{2}-\d{2}$/.test(c.day)?c.day:'',time:/^\d{2}:\d{2}$/.test(c.time)?c.time:'',result:['atendeu','nao'].includes(c.result)?c.result:'',notes:String(c.notes||'').trim().slice(0,4000),...(c.trans?{trans:String(c.trans).slice(0,20000)}:{})}));
  leadCallsDerive(l);
  if(!l.id)l.id=uid();
  S.leads=S.leads||[];const i=S.leads.findIndex(x=>x.id===l.id);if(i<0)S.leads.push(l);else S.leads[i]={...S.leads[i],...l};

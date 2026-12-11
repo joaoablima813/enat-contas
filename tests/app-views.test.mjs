@@ -623,3 +623,13 @@ test('leads created by hand also get the Ligar button, next to the contact, even
  assert.equal((ed.match(/data-lch="ligar"/g)||[]).length,2,'next to the contact and in Chamadas');
  assert.match(ed,/📞 Ligar · \+351962111333/);
 });
+
+test('a phone number typed in the address of a hand-made lead moves to the contact, so the Ligar button shows',()=>{
+ const {run}=app({...state,leads:[{id:'m1',name:'Bernardo',address:'912 345 678',stage:'nova',solutions:[],date:'2026-12-11'},{id:'m2',name:'Rua',address:'Rua 25 de Abril 123',stage:'nova',solutions:[],date:'2026-12-11'}]});
+ run("V.tab='leads';leadOpen('m1')");
+ assert.equal(run('S.leads[0].contact'),'912 345 678');assert.equal(run('S.leads[0].address'),'');
+ assert.match(run('vLeads()'),/📞 Ligar · \+351912345678/);
+ run("leadOpen('m2')");assert.equal(run('S.leads[1].address'),'Rua 25 de Abril 123','a real address stays');
+ run("leadDraft=leadNew();leadDraft.name='Novo';leadDraft.address='961234567';leadSave()");
+ assert.equal(run('S.leads.at(-1).contact'),'961234567');
+});

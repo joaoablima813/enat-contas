@@ -30,6 +30,9 @@ const leadCallDay=c=>{const d=new Date((c.day||'')+'T12:00');return isNaN(d)?'Se
 // Leads antigas só tinham uma chamada (Atendeu / Não atendeu e o dia): passa a ser a primeira chamada do histórico.
 const leadCallsOf=l=>Array.isArray(l.calls)&&l.calls.length?l.calls:l.call==='atendeu'||l.call==='nao'?[{id:'c0',day:l.callDay||l.date||'',time:'',result:l.call,notes:''}]:[];
 const leadCallsCount=l=>leadCallsOf(l).length;
+// Um número de telefone escrito por engano na Morada (com o Contacto vazio) passa para o Contacto.
+const leadTelNaMorada=l=>!String(l.contact||'').trim()&&/^\s*(\+|00)?[\d\s.-]{9,16}\s*$/.test(String(l.address||''))&&String(l.address).replace(/\D/g,'').length>=9;
+function leadFixTel(l){if(!leadTelNaMorada(l))return false;l.contact=String(l.address).trim();l.address='';return true}
 const leadName=l=>String(l.name||'').trim()||'Lead sem nome';
 const leadList=()=>(S.leads||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.u||0)-(a.u||0));
 const leadText=l=>[l.name,l.contact,l.email,l.address,l.brand,l.heating,...(l.solutions||[])].join(' ');
@@ -164,12 +167,12 @@ function leadEditor(){
  ${leadQuotesHtml(l)}${l.id?'<button class="btn del" data-la="delete">Eliminar lead</button>':''}`;
 }
 
-function leadOpen(id){const l=(S.leads||[]).find(x=>x.id===id);if(!l)return false;if(typeof pedVisto==='function')pedVisto(id);leadDraft={...leadNew(),...structuredClone(l)};delete leadDraft.u;
+function leadOpen(id){const l=(S.leads||[]).find(x=>x.id===id);if(!l)return false;if(leadFixTel(l))save();if(typeof pedVisto==='function')pedVisto(id);leadDraft={...leadNew(),...structuredClone(l)};delete leadDraft.u;
  leadDraft.calls=structuredClone(leadCallsOf(leadDraft));
  leadOrig=JSON.stringify(leadDraft);leadMsg='';leadCallOpen.clear();return true}
 const leadDirty=()=>leadDraft&&JSON.stringify(leadDraft)!==leadOrig;
 function leadSave(){
- const l={...leadDraft};LEAD_FIELDS.forEach(k=>l[k]=String(l[k]||'').trim());
+ const l={...leadDraft};LEAD_FIELDS.forEach(k=>l[k]=String(l[k]||'').trim());leadFixTel(l);
  if(!l.solutions.includes(LEAD_PV))l.bill='';
  l.date=/^\d{4}-\d{2}-\d{2}$/.test(l.date)?l.date:leadToday();
  l.calls=(Array.isArray(l.calls)?l.calls:[]).map(c=>({id:String(c.id||uid()),day:/^\d{4}-\d{2}-\d{2}$/.test(c.day)?c.day:'',time:/^\d{2}:\d{2}$/.test(c.time)?c.time:'',result:['atendeu','nao'].includes(c.result)?c.result:'',notes:String(c.notes||'').trim().slice(0,4000),...(c.trans?{trans:String(c.trans).slice(0,20000)}:{})}));

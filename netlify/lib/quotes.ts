@@ -30,8 +30,10 @@ export async function handleQuotes(req:Request,path:string){
     if(typeof b.margin!=='number'||!Number.isFinite(b.margin)||b.margin<0||b.margin>=100||typeof b.vat!=='number'||!Number.isFinite(b.vat)||b.vat<0||b.vat>100)return fail(400,'Margem ou IVA inválidos.');
     if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>200||b.lines.some((l:any)=>!l||!['Equipamento / material','Equipamento','Material','Acessórios','Mão de obra','Outros'].includes(l.kind)||typeof l.description!=='string'||!l.description.trim()||l.description.length>4000||typeof l.value!=='number'||!Number.isFinite(l.value)||l.value<0||l.value>1e8||(l.quantity!==undefined&&(typeof l.quantity!=='number'||!Number.isFinite(l.quantity)||l.quantity<=0||l.quantity>1e6))||(l.unit!==undefined&&!['un.','m','m²','m³','h','dia','serviço'].includes(l.unit)))||!b.lines.some((l:any)=>l.value>0))return fail(400,'Preencha as descrições, quantidades e pelo menos um valor positivo.');
     // Lines picked from a price table keep the brand, reference, table price and discount used.
-    if(b.lines.some((l:any)=>l.catalog!==undefined&&(!l.catalog||typeof l.catalog!=='object'||typeof l.catalog.brand!=='string'||l.catalog.brand.length>200||typeof l.catalog.ref!=='string'||l.catalog.ref.length>200||typeof l.catalog.price!=='number'||!Number.isFinite(l.catalog.price)||l.catalog.price<0||typeof l.catalog.discount!=='number'||!Number.isFinite(l.catalog.discount)||l.catalog.discount<0||l.catalog.discount>100)))return fail(400,'Referência da tabela de preços inválida.');
-    b.lines=b.lines.map(({catalog,...l}:any)=>catalog?{...l,catalog:{brand:catalog.brand,ref:catalog.ref,price:catalog.price,discount:catalog.discount}}:l);
+    // Só informativo: o preço do orçamento é o da linha. Produtos sem preço na tabela (preço escrito à mão) ficam com
+    // price null em vez de bloquearem o orçamento inteiro; valores estranhos são limpos, não recusados.
+    const num=(v:any,max:number)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max?v:null;
+    b.lines=b.lines.map(({catalog,...l}:any)=>catalog&&typeof catalog==='object'?{...l,catalog:{brand:String(catalog.brand??'').slice(0,200),ref:String(catalog.ref??'').slice(0,200),price:num(catalog.price,1e8),discount:num(catalog.discount,100)??0}}:l);
     if(b.brand!==undefined&&(typeof b.brand!=='string'||b.brand.length>200))return fail(400,'Marca inválida.');
     b.brand=(b.brand||'').trim();
     // Gama pedida pelo cliente no questionário (usada pelo orçamento automático para escolher os produtos).

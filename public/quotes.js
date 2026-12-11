@@ -232,7 +232,7 @@ document.addEventListener('change',e=>quoteReadInput(e.target));
 document.addEventListener('submit',e=>{if(e.target.id==='quote-form'){e.preventDefault();saveQuote(false)}});
 document.addEventListener('click',async e=>{
  const tab=e.target.closest('[data-a="tab"][data-id="orc"]');if(tab){setTimeout(loadQuotes,0);return}
- const b=e.target.closest('[data-qa]');if(!b)return;e.stopImmediatePropagation();if(quoteBusy)return;
+ const b=e.target.closest('[data-qa]');if(!b)return;e.stopImmediatePropagation();if(quoteBusy&&Date.now()-(saveQuote.t||0)<60e3)return;
  const a=b.dataset.qa;
  if(['new','new-client','edit','client','list'].includes(a))quoteWa.key=null;
  if(['new','new-client','edit','close','list'].includes(a)){quotePick=null;quotePickLast=null;quotePickOff=null}
@@ -322,7 +322,10 @@ function quoteInvalidText(el){
  return o+' tem um valor inválido ('+(el.validationMessage||'corrija o valor')+').';
 }
 async function saveQuote(pdf){
- const form=document.querySelector('#quote-form'),msg=document.querySelector('#quote-message');if(quoteBusy)return;
+ const form=document.querySelector('#quote-form'),msg=document.querySelector('#quote-message');
+ // Gravação anterior pendurada (ex.: ligação caiu): ao fim de 60 s deixa tentar de novo, em vez de ignorar o botão para sempre.
+ if(quoteBusy){if(Date.now()-(saveQuote.t||0)<60e3){if(msg)msg.textContent='Ainda a gravar o orçamento… aguarde uns segundos.';return}quoteBusy=false}
+ saveQuote.t=Date.now();
  if(!form.checkValidity()){const bad=form.querySelector(':invalid');if(msg){msg.textContent=quoteInvalidText(bad);msg.classList.add('neg');msg.scrollIntoView({block:'center',behavior:'smooth'})}
   if(bad){bad.closest('details')?.setAttribute('open','');setTimeout(()=>{bad.focus({preventScroll:true});bad.reportValidity()},400)}return}
  if(msg)msg.classList.remove('neg');
@@ -332,13 +335,13 @@ async function saveQuote(pdf){
  if(!lines.some(l=>l.value>0)||lines.some(l=>!l.description.trim()||!Number.isFinite(l.quantity??1)||(l.quantity??1)<=0)){document.querySelector('#quote-message').textContent='Preencha as descrições e pelo menos um valor positivo.';return}
  quoteDraft.lines=lines;quoteBusy=true;quoteError='';render();
  try{
-  const r=await API('orcamentos'+(quoteDraft.id?'/'+quoteDraft.id:''),{method:quoteDraft.id?'PUT':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(quoteDraft)});
+  const r=await API('orcamentos'+(quoteDraft.id?'/'+quoteDraft.id:''),{method:quoteDraft.id?'PUT':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(quoteDraft),signal:globalThis.AbortSignal?.timeout?.(45000)});
   const row=await r.json().catch(()=>({}));if(!r.ok)throw Error(row.error||'Não foi possível guardar o orçamento.');
   quoteDraft={...row.document,id:row.id};quoteRows=[quoteKeep(row),...(quoteRows||[]).filter(r=>r.id!==row.id)];quoteClient=quoteClientKey(row.document);quoteError='Orçamento guardado.';
   if(typeof leadFromQuote==='function')leadFromQuote(row.document,leadQuoteStage(row.document,row.events||[]));
   if(pdf==='whatsapp'||pdf==='email'||pdf==='pagina'){quoteError='Orçamento guardado.';await quoteWaSend([quoteDraft],pdf)}
   else if(pdf){quoteError='Orçamento guardado. A preparar PDF…';await downloadQuotePdf(quoteDraft,pdf==='detailed');quoteError='Orçamento guardado e PDF descarregado.'}
- }catch(e){quoteError=e.message||'Não foi possível gerar o PDF. O orçamento permanece disponível.'}
+ }catch(e){quoteError=e?.name==='TimeoutError'||e?.name==='AbortError'?'O servidor não respondeu em 45 segundos. Verifique a internet e carregue de novo no botão.':e?.name==='TypeError'&&/fetch/i.test(e.message)?'Sem ligação à internet. Verifique a ligação e carregue de novo no botão.':(e?.message||'Não foi possível gerar o PDF. O orçamento permanece disponível.')}
  finally{quoteBusy=false;if(quoteDraft)quoteEnsureBlank();if(V.tab==='orc')render()}
 }
 async function quoteWaSendFolder(channel){

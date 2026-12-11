@@ -115,7 +115,20 @@ export default async (req) => {
     const { handleDaikinPublico } = await import('../lib/remoto.mjs');
     return handleDaikinPublico(req, path, store);
   }
+  // Telefone: o Twilio chama este endereço ao começar uma chamada (sem sessão; a chamada é verificada lá dentro).
+  if (path === 'telefone/voz' && req.method === 'POST') {
+    const { voz, cfg } = await import('../lib/telefone.mjs');
+    return voz(req, store, cfg());
+  }
+  if (path === 'telefone/transcricao' && req.method === 'POST') {
+    const { transcricao, cfg } = await import('../lib/telefone.mjs');
+    return transcricao(req, store, cfg());
+  }
   if (!autorizado) return json(401);
+  if (path.startsWith('telefone/')) {
+    const { handleTelefone } = await import('../lib/telefone.mjs');
+    return handleTelefone(req, path, store);
+  }
 
   if (path.startsWith('fornecedores/')) {
     const { handleSuppliers } = await import('../lib/fornecedores.ts');

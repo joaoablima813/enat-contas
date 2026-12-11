@@ -92,7 +92,7 @@ export const CALL_SOLUTIONS = ['Ar condicionado', 'Bomba de calor AQS', 'Bomba d
 export const CALL_HOUSES = ['Moradia', 'Apartamento', 'Moradia antiga', 'Moradia geminada'];
 const CALL_FIELDS = ['rooms', 'area', 'heating', 'timing', 'bill', 'brand', 'address', 'email'];
 const CHAMADA = `Recebes a transcrição automática de uma chamada telefónica entre a ENAT (empresa de Ponte de Lima que instala ar condicionado, bombas de calor, fotovoltaico, solar térmico, piso radiante, VMC e carregadores) e um cliente.
-A transcrição tem erros de reconhecimento, frases cortadas e mistura as duas vozes sem indicar quem fala. Interpreta pelo contexto.
+A transcrição tem erros de reconhecimento e frases cortadas. Pode vir com as falas identificadas («ENAT:» é a empresa, «Cliente:» é o cliente) ou misturadas sem indicar quem fala; nesse caso interpreta pelo contexto. O que conta para o orçamento é o que o cliente pede e confirma.
 Devolve APENAS JSON:
 {"resumo": "3 a 8 frases curtas: o que o cliente quer, a situação da casa, o que ficou decidido e as dúvidas dele",
 "pedido": "texto para preparar o orçamento: soluções, divisões, áreas, equipamentos atuais, medidas, distâncias, marcas e preferências (preço/qualidade). Só o que foi dito",

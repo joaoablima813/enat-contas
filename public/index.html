@@ -97,7 +97,7 @@ nav button.on{color:var(--blue)}
 <script src="/toc.js?v=20261109b"></script>
 <script src="/solucoes.js?v=20261231"></script>
 <script src="/poupanca-math.js?v=20261208b"></script><script src="/documentos-pdf.js?v=20261208a"></script><script src="/dossier-pdf.js?v=20261208b"></script><script src="/dossier.js?v=20261208b"></script>
-<script src="/quotes.js?v=20261208a"></script>
+<script src="/quotes.js?v=20261211a"></script>
 <script src="/empresa.js?v=20261230"></script>
 <script src="/portfolio.js?v=20270113"></script><script src="/instagram.js?v=20270115"></script>
 <script src="/anuncios.js?v=20261225"></script>
@@ -369,6 +369,14 @@ function mats(){const m={};S.inv.forEach(v=>v.items.forEach(i=>{const k=norm(i.n
 // Sessão guardada no dispositivo (30 dias): abrir a app não volta a pedir a chave de acesso.
 const SESS=()=>{try{return localStorage.getItem('enat-sess')||sessionStorage.getItem('enat-sess')||''}catch(e){return sessionStorage.getItem('enat-sess')||''}};
 const API=(p,o={})=>fetch('/api/'+p,{...o,headers:{'x-session':SESS(),...(o.headers||{})}}).then(r=>{if(r.status===401)bloquear();return r});
+// Erros inesperados aparecem sempre no ecrã (antes ficavam escondidos e o botão simplesmente não fazia nada).
+function erroVisivel(m){try{let el=document.getElementById('erro-app');if(!el){el=document.createElement('div');el.id='erro-app';el.setAttribute('role','alert');
+  el.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;max-width:min(560px,calc(100vw - 32px));background:#7f1d1d;color:#fff;padding:12px 40px 12px 14px;border-radius:12px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35)';
+  el.addEventListener('click',()=>el.remove());document.body.appendChild(el)}
+  el.innerHTML='<b>Algo correu mal.</b> '+esc(m)+'<br><small>Carregue em Ctrl+R (ou feche e volte a abrir a app) e tente de novo. Se voltar a acontecer, envie esta mensagem ao suporte.</small><span style="position:absolute;right:12px;top:8px;cursor:pointer;font-size:18px">×</span>';
+  clearTimeout(el._t);el._t=setTimeout(()=>el.remove(),20000)}catch(e){}}
+addEventListener('error',e=>{if(e.message&&!/ResizeObserver|Script error/i.test(e.message))erroVisivel(e.message+(e.filename?' ('+e.filename.split('/').pop().split('?')[0]+':'+e.lineno+')':''))});
+addEventListener('unhandledrejection',e=>{const r=e.reason;if(r&&r.name==='AbortError')return;erroVisivel(String(r&&r.message||r||'erro desconhecido'))});
 let LB,LM;
 const r2=n=>Math.round((n||0)*100)/100;
 const subirFoto=async(id,b,m)=>{const r=await API('foto/'+id,{method:'PUT',headers:{'content-type':m},body:b});if(!r.ok)throw new Error('Não foi possível guardar o anexo. Tente guardar novamente.');};

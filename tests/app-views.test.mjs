@@ -615,3 +615,11 @@ test('leads: Ligar button with the number; call notes go to the lead as they are
  assert.match(run('vLeads()'),/Ver as notas escritas durante a chamada/);
  run('leadSave()');assert.equal(run('S.leads[0].calls[1].trans'),'sala 30 m2 e dois quartos','saving the lead keeps the notes');
 });
+
+test('leads created by hand also get the Ligar button, next to the contact, even before saving',()=>{
+ const {run}=app({...state,leads:[]});
+ run("V.tab='leads';leadDraft=leadNew();leadDraft.name='Manual';leadDraft.contact='962 111 333'");
+ const ed=run('vLeads()');
+ assert.equal((ed.match(/data-lch="ligar"/g)||[]).length,2,'next to the contact and in Chamadas');
+ assert.match(ed,/📞 Ligar · \+351962111333/);
+});

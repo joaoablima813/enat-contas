@@ -133,6 +133,8 @@ if(typeof document!=='undefined'&&document.addEventListener){
   else if(a==='descartar'){if(String(st.texto||'').trim().length>20&&!confirm('Descartar as notas desta chamada?'))return;pararDitado();st=null;guardarRascunho();pintar()}
  });
  if(typeof setInterval==='function')setInterval(relogio,1000);
+ // Ao escrever o contacto numa lead, o botão Ligar aparece logo ao sair do campo.
+ document.addEventListener('change',e=>{if(e.target?.dataset?.lf==='contact'&&leadDraft&&V.tab==='leads')setTimeout(()=>{if(!document.activeElement?.matches?.('input,textarea,select'))render()},0)});
  // Notas que ficaram por guardar (a app fechou durante a chamada) voltam a aparecer.
  try{const r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&r.lead&&Date.now()-(r.t0||0)<3*864e5){st=r;const go=()=>{if(st&&document.body)pintar()};document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):setTimeout(go,0)}}catch(e){}
 }

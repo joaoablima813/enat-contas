@@ -48,7 +48,7 @@ test('summary PDF lists items and totals without line prices',async()=>{
 
 test('quote editor retains multi-selection and separate labor lines, and blocks incomplete proposals',async()=>{
  let sent,body='',rendered=0;
- const nodes={'#quote-summary':{innerHTML:''},'#quote-message':{textContent:''},'#quote-form':{reportValidity:()=>true}};
+ const cls={add(){},remove(){}},nodes={'#quote-summary':{innerHTML:''},'#quote-message':{textContent:'',classList:cls,scrollIntoView(){}},'#quote-form':{checkValidity:()=>true,reportValidity:()=>true}};
  const c=vm.createContext({document:{addEventListener(){},querySelector:s=>nodes[s]},S:{vat:23},TOPICS:sample.topics,esc:s=>String(s),eur:n=>Number(n).toFixed(2),ic:()=>'',V:{tab:'orc'},render:()=>rendered++,API:async(path,options)=>{sent=path;body=JSON.parse(options.body);return {ok:true,json:async()=>({id:7,document:body})}}});
  vm.runInContext(math+'\n'+ui,c);
  vm.runInContext("quoteDraft=newQuote();quoteDraft.client='Família Lima';",c);
@@ -156,4 +156,13 @@ test('quotes with the same client name and contact share a folder and new quotes
  vm.runInContext("quoteDraft=newQuote();Object.assign(quoteDraft,{client:'Cliente de teste',contact:'900000000'})",c);
  assert.match(vm.runInContext('quoteMatchNote()',c),/já tem 2 orçamentos/);
  vm.runInContext("quoteDraft.contact='922222222'",c);assert.equal(vm.runInContext('quoteMatchNote()',c),'');
+});
+
+test('quote form: an invalid field shows which one and what to do instead of doing nothing',()=>{
+ const c=vm.createContext({document:{addEventListener(){},querySelector:()=>null},S:{vat:23},TOPICS:sample.topics,esc:s=>String(s),eur:n=>Number(n).toFixed(2),ic:()=>'',V:{tab:'orc'}});
+ vm.runInContext(math+'\n'+ui,c);
+ const campo=(span,validity,extra={})=>({closest:s=>s==='label'?{querySelector:()=>({textContent:span})}:null,getAttribute:()=>null,dataset:{},validity,...extra});
+ c.e1=campo('Morada',{valueMissing:true});assert.match(vm.runInContext('quoteInvalidText(e1)',c),/«Morada» está vazio\. Preencha-o/);
+ c.e2=campo('Email do cliente (opcional)',{typeMismatch:true},{type:'email'});assert.match(vm.runInContext('quoteInvalidText(e2)',c),/não é um email válido.*apague-o/);
+ c.e3=campo('Preço',{rangeUnderflow:true},{min:'0',dataset:{ql:'2'}});assert.match(vm.runInContext('quoteInvalidText(e3)',c),/linha 3 dos produtos.*pelo menos 0/);
 });

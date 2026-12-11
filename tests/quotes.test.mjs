@@ -166,3 +166,19 @@ test('quote form: an invalid field shows which one and what to do instead of doi
  c.e2=campo('Email do cliente (opcional)',{typeMismatch:true},{type:'email'});assert.match(vm.runInContext('quoteInvalidText(e2)',c),/não é um email válido.*apague-o/);
  c.e3=campo('Preço',{rangeUnderflow:true},{min:'0',dataset:{ql:'2'}});assert.match(vm.runInContext('quoteInvalidText(e3)',c),/linha 3 dos produtos.*pelo menos 0/);
 });
+
+test('API: a line picked from a price table without a table price (price typed by hand) is saved, not refused',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ let saved;
+ const db={insert:()=>({values:({document})=>{saved=document;return {returning:async()=>[{id:1,document}]}}})};
+ const source=readFileSync(new URL('../netlify/lib/quotes.ts',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export async function','async function');
+ const c=vm.createContext({db,quotes:{},Response,Date});vm.runInContext(stripTypeScriptTypes(source),c);
+ c.path='orcamentos';
+ const lines=[{kind:'Equipamento',description:'Bomba de calor',value:900,quantity:1,unit:'un.',catalog:{brand:'Energie',ref:'AQ200',price:null,discount:null}},
+  {kind:'Material',description:'Tubo',value:4,quantity:2,unit:'m',catalog:{brand:'Sanitop',ref:'MC20',price:2.5,discount:120}}];
+ c.req={method:'POST',json:async()=>({...structuredClone(sample),lines})};
+ const response=await vm.runInContext('handleQuotes(req,path)',c);
+ assert.equal(response.status,201);
+ assert.deepEqual({...saved.lines[0].catalog},{brand:'Energie',ref:'AQ200',price:null,discount:0});
+ assert.equal(saved.lines[1].catalog.price,2.5);assert.equal(saved.lines[1].catalog.discount,0);
+});

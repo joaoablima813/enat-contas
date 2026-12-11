@@ -86,6 +86,41 @@ export function readPickInput(b) {
   return itens.length ? { marca: clip(b.marca, 100), gama: ['preco', 'media', 'qualidade'].includes(b.gama) ? b.gama : '', itens } : null;
 }
 
+// ---------- Nota da chamada com a lead ----------
+// A app transcreve a chamada no Chrome; aqui a IA transforma a transcrição numa nota para a lead e no pedido para o orçamento.
+export const CALL_SOLUTIONS = ['Ar condicionado', 'Bomba de calor AQS', 'Bomba de calor climatização', 'Painéis fotovoltaicos', 'Painéis solares térmicos', 'Piso radiante', 'VMC', 'Carregador automóvel'];
+export const CALL_HOUSES = ['Moradia', 'Apartamento', 'Moradia antiga', 'Moradia geminada'];
+const CALL_FIELDS = ['rooms', 'area', 'heating', 'timing', 'bill', 'brand', 'address', 'email'];
+const CHAMADA = `Recebes a transcrição automática de uma chamada telefónica entre a ENAT (empresa de Ponte de Lima que instala ar condicionado, bombas de calor, fotovoltaico, solar térmico, piso radiante, VMC e carregadores) e um cliente.
+A transcrição tem erros de reconhecimento, frases cortadas e mistura as duas vozes sem indicar quem fala. Interpreta pelo contexto.
+Devolve APENAS JSON:
+{"resumo": "3 a 8 frases curtas: o que o cliente quer, a situação da casa, o que ficou decidido e as dúvidas dele",
+"pedido": "texto para preparar o orçamento: soluções, divisões, áreas, equipamentos atuais, medidas, distâncias, marcas e preferências (preço/qualidade). Só o que foi dito",
+"proximos": "próximos passos combinados (visita e quando, enviar orçamento, voltar a ligar e quando) ou ''",
+"campos": {"solutions": [só destas opções: ${CALL_SOLUTIONS.join(' | ')}], "house": uma de ${CALL_HOUSES.join(' | ')} ou "",
+ "rooms": "divisões a climatizar", "area": "áreas", "heating": "como aquece hoje a água", "timing": "quando quer instalar", "bill": "fatura de eletricidade", "brand": "marca pedida", "address": "morada ou localidade", "email": "email do cliente"}}
+Nunca inventes: o que não foi dito fica "" (ou lista vazia). Valores e números exatamente como foram ditos. Português de Portugal.`;
+export function readCallInput(b) {
+  const texto = clip(b?.texto, 30000).trim();
+  if (texto.length < 20) return null;
+  const l = b.lead && typeof b.lead === 'object' ? b.lead : {};
+  return { texto, lead: { nome: clip(l.nome, 200), solucoes: safeArr(l.solucoes, 20).map((s) => clip(s, 100)), notas: clip(l.notas, 2000) } };
+}
+export function cleanCallNote(r) {
+  const c = r?.campos && typeof r.campos === 'object' ? r.campos : {};
+  const campos = Object.fromEntries(CALL_FIELDS.map((k) => [k, clip(typeof c[k] === 'string' ? c[k] : '', k === 'email' ? 320 : 1000).trim()]));
+  if (campos.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(campos.email)) campos.email = '';
+  campos.solutions = [...new Set(safeArr(c.solutions, 20).filter((s) => CALL_SOLUTIONS.includes(s)))];
+  campos.house = CALL_HOUSES.includes(c.house) ? c.house : '';
+  return { resumo: clip(r?.resumo, 2500).trim(), pedido: clip(r?.pedido, 3000).trim(), proximos: clip(r?.proximos, 600).trim(), campos };
+}
+export async function runCallNote(input) {
+  const ctx = `Cliente: ${input.lead.nome || '(sem nome)'}\nSoluções já marcadas na lead: ${input.lead.solucoes.join(', ') || '(nenhuma)'}\n${input.lead.notas ? 'Notas que já existiam: ' + input.lead.notas + '\n' : ''}`;
+  const r = cleanCallNote(await ask(CHAMADA, `${ctx}\nTRANSCRIÇÃO DA CHAMADA:\n${input.texto}\n\nResponde apenas com o objeto JSON.`, { timeout: 25000 }));
+  if (!r.resumo) throw new Error('Resposta sem resumo');
+  return r;
+}
+
 const errMsg = (e) => {
   const status = Number(e?.status);
   console.error('orcamento-ia', status || '', e?.message || e);
@@ -104,6 +139,11 @@ export async function handleQuoteAi(req, path) {
     const input = readPickInput(b);
     if (!input) return json(400, { error: 'Sem produtos para escolher.' });
     try { return json(200, await runPick(input)); } catch (e) { return json(502, { error: errMsg(e) }); }
+  }
+  if (path === 'orcamento-ia/chamada') {
+    const input = readCallInput(b);
+    if (!input) return json(400, { error: 'A transcrição está vazia. Verifique se o microfone estava ligado, ou escreva o resumo à mão.' });
+    try { return json(200, await runCallNote(input)); } catch (e) { errMsg(e); return json(502, { error: 'A IA não conseguiu fazer a nota. A transcrição ficou guardada; tente outra vez daqui a pouco.' }); }
   }
   return json(404, { error: 'Não encontrado.' });
 }

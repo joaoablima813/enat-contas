@@ -200,3 +200,14 @@ test('ENAT rules: no inertia tank on AQS heat pumps, multilayer pipe on every he
  assert.ok(clima.some(l=>/in[ée]rcia/i.test(l.descricao)),'climatização keeps the inertia tank when needed');
  assert.ok(clima.some(l=>l.categoria==='Material'&&/multicamada/.test(l.descricao)));
 });
+
+test('call note: input checked and the AI answer cleaned (only known solutions, no invented email)',async()=>{
+ const {readCallInput,cleanCallNote}=await import('../netlify/lib/quote-ai.mjs');
+ assert.equal(readCallInput({texto:'curto'}),null);
+ const i=readCallInput({texto:'Quero ar condicionado na sala e em dois quartos',lead:{nome:'Ana',solucoes:['Ar condicionado'],notas:'x'}});
+ assert.equal(i.lead.nome,'Ana');
+ const n=cleanCallNote({resumo:' Quer AC. ',pedido:'Sala 30 m²',proximos:'',campos:{solutions:['Ar condicionado','Piscina'],house:'Castelo',rooms:'sala, 2 quartos',email:'nao-e-email',area:5}});
+ assert.equal(n.resumo,'Quer AC.');
+ assert.deepEqual(n.campos.solutions,['Ar condicionado']);
+ assert.equal(n.campos.house,'');assert.equal(n.campos.email,'');assert.equal(n.campos.area,'');assert.equal(n.campos.rooms,'sala, 2 quartos');
+});

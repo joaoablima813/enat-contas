@@ -14,7 +14,7 @@ function app(state,opts={}){
   fetch:opts.fetch||(()=>Promise.reject(new Error('offline'))),
   document:{querySelector:s=>s.startsWith('#')?el(s.slice(1)):null,querySelectorAll:()=>[],addEventListener(){},activeElement:{tagName:'BODY'},hidden:false,createElement:()=>el('x')}});
  c.window=c;c.addEventListener=()=>{};
- for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','push.js','tickets.js','extratos.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
+ for(const f of ['quote-math.js','sync.js','gestao.js','quote-obra.js','contabilista.js','price-tables.js','solucoes.js','quotes.js','empresa.js','portfolio.js','instagram.js','anuncios.js','equipamentos.js','material.js','stock.js','faturas.js','dashboard.js','pedido-perguntas.js','pedido.js','quote-ai.js','leads.js','lead-contactos.js','lead-chamada.js','push.js','tickets.js','extratos.js','agenda.js','pv-sizing.js','pv.js','bc-sizing.js'])vm.runInContext(read(f),c);
  vm.runInContext(main,c);return{c,run:s=>vm.runInContext(s,c),els};
 }
 const state={vat:23,ts:5,obras:[
@@ -588,4 +588,22 @@ test('extratos: invoice paid in the app counts as paid; a later receipt only con
  run(`EXT.d.contas.erges.faturas=[{numero:'FT 2026/100',data:'2026-10-01',total:500,pago:true,aberto:0,como:'recibo RC 2026/50',rv:{numero:'RC 2026/50',data:'2026-10-06',total:500}},{numero:'FT 2026/101',data:'2026-10-02',total:500,pago:false,aberto:500}]`);
  c=run('extContas().erges');assert.equal(c.pago,500);assert.equal(c.divida,500,'not discounted twice');
  assert.equal(c.faturas.find(f=>f.numero==='FT 2026/100').pago,false);assert.match(c.faturas.find(f=>f.numero==='FT 2026/101').como,/confirmada pelo recibo RC 2026\/50/);
+});
+
+test('leads: Ligar button with the number, and the call note fills the call history and the empty fields for the AI quote',()=>{
+ const leads=[{id:'l1',name:'Ana Costa',contact:'913 000 000 / 258 111 222',stage:'nova',solutions:['VMC'],date:'2026-10-20',notes:'Já tem pré-instalação',rooms:'sala'}];
+ const {run}=app({...state,leads});
+ assert.equal(run("chamadaTel('913 000 000 / 258 111 222')"),'+351913000000');
+ assert.equal(run("chamadaTel('00351 912 345 678')"),'+351912345678');
+ assert.equal(run("chamadaTel('sem número')"),'');
+ run("leadOpen('l1')");assert.match(run('vLeads()'),/data-lch="ligar"[^>]*>📞 Ligar a Ana Costa · \+351913000000/);
+ run(`chamadaAplicar(S.leads[0],{resumo:'Quer AC na sala.',pedido:'Sala 30 m², 2 quartos de 12 m²',proximos:'Visita sábado',campos:{solutions:['Ar condicionado'],house:'Moradia',rooms:'sala e quartos',area:'30 m²',heating:'',timing:'',bill:'',brand:'',address:'',email:''}},{day:'2026-12-11',time:'10:05',texto:'olá bom dia quero ar condicionado na sala'})`);
+ const l=run('S.leads[0]');
+ assert.equal(l.calls.length,1);assert.equal(l.calls[0].result,'atendeu');assert.match(l.calls[0].notes,/Quer AC na sala\.\n\nPróximos passos: Visita sábado/);assert.match(l.calls[0].trans,/bom dia/);
+ assert.equal(l.rooms,'sala','fields already written are kept');assert.equal(l.area,'30 m²');assert.equal(l.house,'Moradia');
+ assert.deepEqual([...l.solutions],['VMC','Ar condicionado']);assert.match(l.notes,/^Já tem pré-instalação\n\nChamada de 11\/12\/2026: Sala 30 m²/);
+ assert.equal(l.stage,'contacto');assert.equal(l.call,'atendeu');
+ assert.match(run('leadDraft.notes'),/Chamada de 11\/12/,'the open lead shows the note too');
+ assert.match(run('vLeads()'),/Ver a conversa transcrita/);
+ run('leadSave()');assert.match(run('S.leads[0].calls[0].trans'),/bom dia/,'saving the lead keeps the transcript');
 });

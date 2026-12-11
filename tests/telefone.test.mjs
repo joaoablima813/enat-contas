@@ -76,3 +76,27 @@ test('app endpoints: not configured, token with the app created once, call state
     assert.equal((await handleTelefone(new Request('https://app.test/api/telefone/estado?call=x'), 'telefone/estado', store, f)).status, 400);
   } finally { process.env = keep; }
 });
+
+test('transcription: only with the switch on, signed callback, both voices in order, deleted after reading', async () => {
+  const { chaveTrans, transcricao } = await import('../netlify/lib/telefone.mjs');
+  const m = new Map(), store = { get: async (k) => m.get(k) ?? null, setJSON: async (k, v) => m.set(k, v), delete: async (k) => m.delete(k), list: async ({ prefix }) => ({ blobs: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }) };
+  const f = fake([[/\/Calls\/CA1+\.json$/, { body: { from: 'client:enat', status: 'in-progress' } }], [/\/Participants\.json$/, { method: 'POST', body: { call_sid: 'CA' + '2'.repeat(32), conference_sid: 'CF9' } }]]);
+  assert.ok(!(await (await voz(form({ AccountSid: C.sid, CallSid: CALL, To: '913000000' }), store, C, f)).text()).includes('Transcription'));
+  m.clear();
+  const x = await (await voz(form({ AccountSid: C.sid, CallSid: CALL, To: '913000000', Transcrever: '1' }), store, C, f)).text();
+  assert.match(x, /<Start><Transcription languageCode="pt-PT" track="both_tracks"[^>]*statusCallbackUrl="https:\/\/app\.test\/api\/telefone\/transcricao\?call=CA1+&amp;k=[0-9a-f]{32}"\/><\/Start><Dial>/);
+  const k = chaveTrans(C, CALL);
+  const ev = (o, key = k) => new Request(`https://app.test/api/telefone/transcricao?call=${CALL}&k=${key}`, { method: 'POST', body: new URLSearchParams(o).toString() });
+  assert.equal((await transcricao(ev({ TranscriptionEvent: 'transcription-content', TranscriptionData: '{"transcript":"x"}' }, 'f'.repeat(32)), store, C)).status, 403);
+  await transcricao(ev({ TranscriptionEvent: 'transcription-content', Track: 'outbound_track', SequenceId: '2', Final: 'true', TranscriptionData: '{"transcript":"Quero ar condicionado na sala"}' }), store, C);
+  await transcricao(ev({ TranscriptionEvent: 'transcription-content', Track: 'inbound_track', SequenceId: '1', Final: 'true', TranscriptionData: '{"transcript":"Bom dia, fala da ENAT"}' }), store, C);
+  await transcricao(ev({ TranscriptionEvent: 'transcription-content', Track: 'inbound_track', SequenceId: '3', Final: 'false', TranscriptionData: '{"transcript":"parcial"}' }), store, C);
+  const keep = { ...process.env };
+  try {
+    Object.assign(process.env, { TWILIO_ACCOUNT_SID: C.sid, TWILIO_API_KEY: C.key, TWILIO_API_SECRET: C.secret, TWILIO_CALLER_ID: C.callerId });
+    const get = async (q = '') => (await handleTelefone(new Request(`https://app.test/api/telefone/transcricao?call=${CALL}${q}`), 'telefone/transcricao', store)).json();
+    assert.deepEqual((await get()).falas, [{ q: 'ENAT', t: 'Bom dia, fala da ENAT' }, { q: 'Cliente', t: 'Quero ar condicionado na sala' }]);
+    await get('&apagar=1');
+    assert.deepEqual((await get()).falas, [], 'deleted from the server after the app has it');
+  } finally { process.env = keep; }
+});

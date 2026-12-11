@@ -10,6 +10,8 @@ const json = (status, body) => new Response(JSON.stringify(body ?? {}), { status
 const xml = (s) => new Response('<?xml version="1.0" encoding="UTF-8"?><Response>' + s + '</Response>', { headers: { 'content-type': 'text/xml' } });
 const say = (t) => xml(`<Say language="pt-PT">${t}</Say><Hangup/>`);
 export const sala = (callSid) => 'enat-' + callSid;
+// O Twilio envia a transcrição para um endereço público: a assinatura da chamada no endereço prova que vem da nossa chamada.
+export const chaveTrans = (c, callSid) => createHmac('sha256', c.secret).update('trans:' + callSid).digest('hex').slice(0, 32);
 
 export function cfg(env = process.env) {
   const c = { sid: env.TWILIO_ACCOUNT_SID, key: env.TWILIO_API_KEY, secret: env.TWILIO_API_SECRET, callerId: telNum(env.TWILIO_CALLER_ID, true) };
@@ -82,7 +84,22 @@ export async function voz(req, store, c, f = fetch) {
     console.error('telefone voz', e.message);
     return say(ERROS[e.code] || 'Não foi possível fazer a chamada. Tente outra vez.');
   }
-  return xml(`<Dial><Conference beep="false" startConferenceOnEnter="true" endConferenceOnExit="true" waitUrl="">${sala(p.CallSid)}</Conference></Dial>`);
+  // Transcrição (opcional, paga à parte ao Twilio): as duas vozes em separado — a da app (ENAT) e a que se ouve (Cliente).
+  const trans = p.Transcrever === '1' ? `<Start><Transcription languageCode="pt-PT" track="both_tracks" inboundTrackLabel="ENAT" outboundTrackLabel="Cliente" partialResults="false" statusCallbackUrl="${new URL(req.url).origin}/api/telefone/transcricao?call=${p.CallSid}&amp;k=${chaveTrans(c, p.CallSid)}"/></Start>` : '';
+  return xml(`${trans}<Dial><Conference beep="false" startConferenceOnEnter="true" endConferenceOnExit="true" waitUrl="">${sala(p.CallSid)}</Conference></Dial>`);
+}
+
+// Cada frase transcrita chega num pedido próprio: fica numa entrada própria (sem perder frases que chegam ao mesmo tempo).
+export async function transcricao(req, store, c) {
+  const u = new URL(req.url), call = u.searchParams.get('call') || '';
+  if (!c || !/^CA[0-9a-f]{32}$/.test(call) || u.searchParams.get('k') !== chaveTrans(c, call)) return new Response(null, { status: 403 });
+  const p = Object.fromEntries(new URLSearchParams(await req.text()));
+  if (p.TranscriptionEvent === 'transcription-content' && p.Final !== 'false') {
+    let texto = '';
+    try { texto = String(JSON.parse(p.TranscriptionData || '{}').transcript || '').trim(); } catch {}
+    if (texto) await store.setJSON(`trans-${call}-${String(Number(p.SequenceId) || Date.now()).padStart(13, '0')}`, { q: p.Track === 'outbound_track' ? 'Cliente' : 'ENAT', t: texto.slice(0, 2000) });
+  } else if (p.TranscriptionEvent === 'transcription-error') console.error('telefone transcrição', p.TranscriptionError || p.ErrorMessage || '');
+  return new Response(null, { status: 204 });
 }
 
 const ESTADOS = ['queued', 'initiated', 'ringing', 'in-progress', 'completed', 'busy', 'failed', 'no-answer', 'canceled'];
@@ -102,6 +119,14 @@ export async function handleTelefone(req, path, store, f = fetch) {
     if (!info) return json(200, { estado: 'a-preparar' });
     try { const r = await tw(c, 'GET', `/Calls/${info.pcall}.json`, null, f); return json(200, { estado: ESTADOS.includes(r.status) ? r.status : 'queued' }); }
     catch (e) { return json(502, { error: 'Sem resposta do Twilio.' }); }
+  }
+  // A conversa transcrita, por ordem, com quem falou. É apagada do servidor depois de a app a ler (fica só na lead).
+  if (path === 'telefone/transcricao' && req.method === 'GET') {
+    const { blobs = [] } = await store.list({ prefix: `trans-${callSid}-` }).catch(() => ({}));
+    const keys = blobs.map((b) => b.key).sort();
+    const falas = (await Promise.all(keys.map((k) => store.get(k, { type: 'json' }).catch(() => null)))).filter(Boolean);
+    if (u.searchParams.get('apagar') === '1') await Promise.all(keys.map((k) => store.delete(k).catch(() => {})));
+    return json(200, { falas });
   }
   // Espera: o cliente ouve música e não ouve a app; ao retomar, voltam a falar.
   if (path === 'telefone/espera' && req.method === 'POST') {

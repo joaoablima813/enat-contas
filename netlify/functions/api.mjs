@@ -120,6 +120,10 @@ export default async (req) => {
     const { voz, cfg } = await import('../lib/telefone.mjs');
     return voz(req, store, cfg());
   }
+  if (path === 'telefone/transcricao' && req.method === 'POST') {
+    const { transcricao, cfg } = await import('../lib/telefone.mjs');
+    return transcricao(req, store, cfg());
+  }
   if (!autorizado) return json(401);
   if (path.startsWith('telefone/')) {
     const { handleTelefone } = await import('../lib/telefone.mjs');

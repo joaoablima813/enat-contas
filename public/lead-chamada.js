@@ -24,6 +24,9 @@ const guardarRascunho=()=>{try{st?localStorage.setItem(KEY,JSON.stringify({...st
    quando qualquer um desliga. Sem configuração, «Ligar» usa o tel: (Ligação ao Telemóvel / marcador). */
 let dev=null,devAte=0,sdk=null;
 const telAtivo=()=>{try{return localStorage.getItem('enat-tel-ativo')!=='0'}catch(e){return true}};
+const telConfirmado=()=>{try{return localStorage.getItem('enat-tel-ativo')==='1'}catch(e){return false}};
+// Transcrição da conversa pelo Twilio (paga à parte, por minuto): ligada por defeito, desliga-se na lead.
+const transOn=()=>{try{return localStorage.getItem('enat-tel-transcrever')!=='0'}catch(e){return true}};
 function carregarSdk(){
  if(root.Twilio?.Device)return Promise.resolve();
  return sdk||(sdk=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/vendor/twilio-voice-2.18.5.min.js';s.onload=ok;s.onerror=()=>{sdk=null;no(new Error('Não foi possível carregar o telefone. Verifique a internet.'))};document.head.appendChild(s)}));
@@ -70,11 +73,29 @@ function terminarChamada(){
  const c=st.call;st.call=null;try{c?.disconnect()}catch(e){}
  if(!st.msg||st.msg==='Em chamada')st.msg=st.dur?'Chamada terminada.':'';
  guardarRascunho();pintar();
+ if(st.trans&&st.callSid&&st.dur)buscarConversa(st.callSid);
+}
+// No fim da chamada junta a conversa transcrita às notas (as últimas frases chegam uns segundos depois de desligar).
+async function buscarConversa(callSid,tentativa=0){
+ if(!st||st.callSid!==callSid)return;
+ st.msg='A buscar a conversa transcrita…';st.ocupado=true;pintar();
+ await new Promise(r=>setTimeout(r,tentativa?4000:3000));
+ try{
+  const r=await API('telefone/transcricao?call='+callSid+(tentativa?'&apagar=1':'')),j=await r.json();
+  if(!st||st.callSid!==callSid)return;
+  const falas=(j.falas||[]).map(f=>f.q+': '+f.t);
+  if(!tentativa)return buscarConversa(callSid,1);
+  st.ocupado=false;
+  if(falas.length){st.texto=[String(st.texto||'').trim(),'— Conversa —\n'+falas.join('\n')].filter(Boolean).join('\n\n');st.msg='Conversa transcrita. Carregue em «✨ Guardar e preencher a lead com IA».'}
+  else st.msg='Não chegou transcrição desta chamada. Escreva as notas à mão.';
+  guardarRascunho();pintar();
+ }catch(e){if(st){st.ocupado=false;st.msg='Não foi possível buscar a conversa transcrita.';pintar()}}
 }
 async function ligarApp(tel){
  const d=await telefone();if(!d)return false;
  st.voip=true;st.fase='a-ligar';st.msg='A ligar…';pintar();tocar(true);
- const call=await d.connect({params:{To:tel}});
+ st.trans=transOn();
+ const call=await d.connect({params:{To:tel,Transcrever:st.trans?'1':'0'}});
  st.call=call;
  call.on('accept',c=>{if(!st)return;st.callSid=c.parameters?.CallSid||'';seguir()});
  call.on('disconnect',()=>{if(st&&st.call===call)terminarChamada()});
@@ -98,7 +119,8 @@ function chamadaBotao(l){
  const tel=chamadaTel(l?.contact);
  return`<div class="q-card ch-ligar">${tel?`<button type="button" class="btn" data-lch="ligar" style="font-size:1.05em">📞 Ligar a ${esc(leadName(l))} · ${esc(tel)}</button>`:''}
  <button type="button" class="btn alt" data-lch="nota">📝 Anotar uma chamada${tel?' (feita fora da app)':''}</button>
- ${tel?`<p class="note">${movel()?'Abre o marcador do telemóvel. Durante a chamada pode voltar à app e escrever no painel; mute e desligar ficam no ecrã da chamada.':'A chamada sai pela Ligação ao Telemóvel do Windows, com o seu número. Escreva as notas no painel da app; mute, espera e desligar ficam na janela da chamada.'}</p>`:''}</div>`;
+ ${tel&&telConfirmado()?`<label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-lch-trans ${transOn()?'checked':''}> 🎧 Transcrever a conversa e passá-la para as notas (cerca de 2,5 cêntimos por minuto). Avise o cliente que a chamada é transcrita.</label>`:''}
+ ${tel&&!telConfirmado()?`<p class="note">${movel()?'Abre o marcador do telemóvel. Durante a chamada pode voltar à app e escrever no painel; mute e desligar ficam no ecrã da chamada.':'A chamada sai pela Ligação ao Telemóvel do Windows, com o seu número. Escreva as notas no painel da app; mute, espera e desligar ficam na janela da chamada.'}</p>`:''}</div>`;
 }
 
 function painel(){
@@ -119,7 +141,7 @@ function pintar(){
  d.innerHTML=`${topo}
  ${st.voip?controlos(bt):st.modo==='ligar'?`<p style="margin:6px 0;font-size:.85em;opacity:.85">${movel()?'Mute e desligar: no ecrã da chamada.':'Mute, espera e desligar: na janela da Ligação ao Telemóvel.'}</p>`:''}
  <div style="display:flex;gap:8px;margin:8px 0">${res('atendeu','Atendeu','#3fae5a')}${res('nao','Não atendeu','#c0392b')}</div>
- <textarea id="ch-texto" rows="7" maxlength="4000" style="width:100%;box-sizing:border-box;border-radius:10px;border:0;padding:8px;font:inherit;font-size:.92em;color:#111;background:#fff" placeholder="O que o cliente diz: o que quer, divisões e áreas, como aquece a água, quando quer instalar, próximos passos…">${esc(st.texto)}</textarea>
+ <textarea id="ch-texto" rows="7" maxlength="30000" style="width:100%;box-sizing:border-box;border-radius:10px;border:0;padding:8px;font:inherit;font-size:.92em;color:#111;background:#fff" placeholder="O que o cliente diz: o que quer, divisões e áreas, como aquece a água, quando quer instalar, próximos passos…">${esc(st.texto)}</textarea>
  <p style="margin:6px 0;font-size:.88em;min-height:1em" role="status">${esc(st.msg||'')}</p>
  <div style="display:flex;flex-wrap:wrap;gap:8px">${bt('guardar',st.ocupado?'A guardar…':'💾 Guardar na lead','#3fae5a')}${bt('ia','✨ Guardar e preencher a lead com IA','#2c7a44')}${SR?bt('ditar',st.ditar?'⏹ Parar de ditar':'🎙️ Ditar'):''}${bt('descartar','✕ Descartar')}</div>`;
 }
@@ -189,6 +211,7 @@ function chamadaAplicar(l,n,c){
  const texto=String(c.texto||'').trim(),keys=['calls','notes','stage','seen','solutions','house','call','callDay','callDone'];
  const dur=c.dur?`Duração: ${fmt(c.dur)}\n`:'';
  const call={id:uid(),day:c.day,time:c.time,result:c.result||'atendeu',notes:(dur+texto).trim().slice(0,4000)};
+ if(!n&&texto.length>4000-dur.length)call.trans=texto.slice(0,20000);
  if(n){call.notes=dur+[n.resumo,n.proximos&&'Próximos passos: '+n.proximos].filter(Boolean).join('\n\n').slice(0,4000);if(texto)call.trans=texto.slice(0,20000);
   const c0=n.campos||{};
   for(const k of ['rooms','area','heating','timing','bill','brand','address','email'])if(c0[k]&&!String(l[k]||'').trim()){l[k]=c0[k];keys.push(k)}
@@ -220,6 +243,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
   else if(a==='ia')terminar(true);
   else if(a==='descartar'){if(String(st.texto||'').trim().length>20&&!confirm('Descartar as notas desta chamada?'))return;if(st.voip&&st.fase!=='terminada')terminarChamada();pararDitado();st=null;guardarRascunho();pintar()}
  });
+ document.addEventListener('change',e=>{if(e.target?.matches?.('[data-lch-trans]'))try{localStorage.setItem('enat-tel-transcrever',e.target.checked?'1':'0')}catch(err){}});
  if(typeof setInterval==='function')setInterval(relogio,1000);
  // Ao escrever o contacto numa lead, o botão Ligar aparece logo ao sair do campo.
  document.addEventListener('change',e=>{if(e.target?.dataset?.lf==='contact'&&leadDraft&&V.tab==='leads')setTimeout(()=>{if(!document.activeElement?.matches?.('input,textarea,select'))render()},0)});

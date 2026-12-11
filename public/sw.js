@@ -1,6 +1,6 @@
 /* Funcionamento sem rede: a app abre a partir da cópia guardada quando não há ligação.
    Com rede, vai sempre buscar a versão mais recente (primeiro a rede, depois a cópia). Os dados (/api) nunca ficam em cache. */
-const CACHE = 'enat-app-v104';
+const CACHE = 'enat-app-v105';
 const SHELL = ['/', '/enat-logo.png', '/logo-claro.svg', '/manifest.json', '/quotes.css', '/app.css', '/theme.css', '/desktop.css', '/sync.js', '/gestao.js', '/contabilista.js', '/quote-math.js', '/poupanca-math.js', '/documentos-pdf.js', '/dossier-pdf.js', '/dossier.js', '/quote-obra.js', '/toc-invoice.js', '/toc.js', '/price-tables.js', '/supplier-catalog.js', '/solucoes.js', '/quotes.js', '/empresa.js', '/portfolio.js', '/instagram.js', '/anuncios.js', '/google-ads.js', '/meta-ads.js', '/equipamentos.js', '/material.js', '/stock.js', '/faturas.js', '/extratos.js', '/tickets.js', '/dashboard.js', '/pedido-perguntas.js', '/pedido.js', '/quote-ai.js', '/leads.js', '/lead-contactos.js', '/lead-chamada.js', '/push.js', '/agenda.js', '/pv-sizing.js', '/pv.js', '/bc-sizing.js', '/excel-export.js', '/vendor/jspdf.umd.min.js', '/vendor/jspdf.plugin.autotable.min.js', '/vendor/exceljs.min.js', '/vendor/simplewebauthn-browser.umd.min.js', '/apple-touch-icon.png', '/favicon-32x32.png', '/pwa-192x192.png'];
 
 self.addEventListener('install', (e) => {

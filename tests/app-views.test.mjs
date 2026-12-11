@@ -590,20 +590,28 @@ test('extratos: invoice paid in the app counts as paid; a later receipt only con
  assert.equal(c.faturas.find(f=>f.numero==='FT 2026/100').pago,false);assert.match(c.faturas.find(f=>f.numero==='FT 2026/101').como,/confirmada pelo recibo RC 2026\/50/);
 });
 
-test('leads: Ligar button with the number, and the call note fills the call history and the empty fields for the AI quote',()=>{
- const leads=[{id:'l1',name:'Ana Costa',contact:'913 000 000 / 258 111 222',stage:'nova',solutions:['VMC'],date:'2026-10-20',notes:'Já tem pré-instalação',rooms:'sala'}];
+test('leads: Ligar button with the number; call notes go to the lead as they are, or organised by the AI into the empty fields',()=>{
+ const leads=[{id:'l1',name:'Ana Costa',contact:'913 000 000 / 258 111 222',stage:'nova',solutions:['VMC'],date:'2026-10-20',notes:'Já tem pré-instalação',rooms:'sala'},{id:'l2',name:'Rui',stage:'nova',solutions:[],date:'2026-10-21'}];
  const {run}=app({...state,leads});
  assert.equal(run("chamadaTel('913 000 000 / 258 111 222')"),'+351913000000');
  assert.equal(run("chamadaTel('00351 912 345 678')"),'+351912345678');
  assert.equal(run("chamadaTel('sem número')"),'');
- run("leadOpen('l1')");assert.match(run('vLeads()'),/data-lch="ligar"[^>]*>📞 Ligar a Ana Costa · \+351913000000/);
- run(`chamadaAplicar(S.leads[0],{resumo:'Quer AC na sala.',pedido:'Sala 30 m², 2 quartos de 12 m²',proximos:'Visita sábado',campos:{solutions:['Ar condicionado'],house:'Moradia',rooms:'sala e quartos',area:'30 m²',heating:'',timing:'',bill:'',brand:'',address:'',email:''}},{day:'2026-12-11',time:'10:05',texto:'olá bom dia quero ar condicionado na sala'})`);
+ run("leadOpen('l1')");const ed=run('vLeads()');assert.match(ed,/data-lch="ligar"[^>]*>📞 Ligar a Ana Costa · \+351913000000/);assert.match(ed,/data-lch="nota"/);
+ run("leadOpen('l2')");const sem=run('vLeads()');assert.ok(!sem.includes('data-lch="ligar"'),'no number, no call button');assert.match(sem,/data-lch="nota"/,'but notes can still be written');
+ // Plain notes: kept exactly as written, no fields changed.
+ run(`chamadaAplicar(S.leads[1],null,{day:'2026-12-11',time:'09:00',result:'nao',texto:''})`);
+ assert.equal(run('S.leads[1].call'),'nao');assert.equal(run('S.leads[1].stage'),'nova','a missed call does not move the stage');
+ run("leadOpen('l1')");
+ run(`chamadaAplicar(S.leads[0],null,{day:'2026-12-11',time:'10:00',result:'atendeu',texto:'Quer orçamento para 3 splits'})`);
+ assert.equal(run('S.leads[0].calls[0].notes'),'Quer orçamento para 3 splits');assert.equal(run('S.leads[0].stage'),'contacto');assert.equal(run('S.leads[0].notes'),'Já tem pré-instalação');
+ // With the AI: summary in the call, notes kept, empty fields filled, request added for the AI quote.
+ run(`chamadaAplicar(S.leads[0],{resumo:'Quer AC na sala.',pedido:'Sala 30 m², 2 quartos de 12 m²',proximos:'Visita sábado',campos:{solutions:['Ar condicionado'],house:'Moradia',rooms:'sala e quartos',area:'30 m²',heating:'',timing:'',bill:'',brand:'',address:'',email:''}},{day:'2026-12-11',time:'10:05',result:'atendeu',texto:'sala 30 m2 e dois quartos'})`);
  const l=run('S.leads[0]');
- assert.equal(l.calls.length,1);assert.equal(l.calls[0].result,'atendeu');assert.match(l.calls[0].notes,/Quer AC na sala\.\n\nPróximos passos: Visita sábado/);assert.match(l.calls[0].trans,/bom dia/);
+ assert.equal(l.calls.length,2);assert.match(l.calls[1].notes,/Quer AC na sala\.\n\nPróximos passos: Visita sábado/);assert.equal(l.calls[1].trans,'sala 30 m2 e dois quartos');
  assert.equal(l.rooms,'sala','fields already written are kept');assert.equal(l.area,'30 m²');assert.equal(l.house,'Moradia');
  assert.deepEqual([...l.solutions],['VMC','Ar condicionado']);assert.match(l.notes,/^Já tem pré-instalação\n\nChamada de 11\/12\/2026: Sala 30 m²/);
- assert.equal(l.stage,'contacto');assert.equal(l.call,'atendeu');
- assert.match(run('leadDraft.notes'),/Chamada de 11\/12/,'the open lead shows the note too');
- assert.match(run('vLeads()'),/Ver a conversa transcrita/);
- run('leadSave()');assert.match(run('S.leads[0].calls[0].trans'),/bom dia/,'saving the lead keeps the transcript');
+ assert.equal(l.call,'atendeu');
+ assert.match(run('leadDraft.notes'),/Chamada de 11\/12/,'the open lead shows it too');
+ assert.match(run('vLeads()'),/Ver as notas escritas durante a chamada/);
+ run('leadSave()');assert.equal(run('S.leads[0].calls[1].trans'),'sala 30 m2 e dois quartos','saving the lead keeps the notes');
 });

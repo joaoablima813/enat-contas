@@ -140,7 +140,7 @@ function leadCallsHtml(l){
   <div class="lead-callx-b"><div class="lead-callx-f"><label class="q-field"><span>Dia</span><input type="date" data-lc="day" data-i="${esc(x.id)}" value="${esc(x.day||'')}"></label><label class="q-field"><span>Hora</span><input type="time" data-lc="time" data-i="${esc(x.id)}" value="${esc(x.time||'')}"></label></div>
   <div class="lead-opts">${res('atendeu','Atendeu','lead-yes')}${res('nao','Não atendeu','lead-no')}</div>
   <label class="q-field"><span>Observações desta chamada</span><textarea data-lc="notes" data-i="${esc(x.id)}" rows="4" maxlength="4000" placeholder="O que foi falado, o que ficou combinado…">${esc(x.notes||'')}</textarea></label>
-  ${x.trans?`<details class="lead-trans"><summary class="link">Ver a conversa transcrita</summary><p class="note" style="white-space:pre-wrap">${esc(x.trans)}</p></details>`:''}
+  ${x.trans?`<details class="lead-trans"><summary class="link">Ver as notas escritas durante a chamada</summary><p class="note" style="white-space:pre-wrap">${esc(x.trans)}</p></details>`:''}
   <button type="button" class="link del" data-la="call-del" data-i="${esc(x.id)}">Eliminar esta chamada</button></div></details>`};
  return`<h2>Chamadas${n?' ('+n+')':''}</h2>${typeof chamadaBotao==='function'&&l.id?chamadaBotao(l):''}<p class="note">Registe cada chamada a este cliente, com o resultado e as observações. Toque numa chamada para ver o que deixou escrito.</p>
  <div class="grp lead-calls">${n?c.map((x,i)=>({x,i})).reverse().map(({x,i})=>item(x,i)).join(''):'<div class="empty">Ainda sem chamadas registadas.</div>'}</div>

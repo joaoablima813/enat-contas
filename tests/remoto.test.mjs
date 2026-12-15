@@ -179,3 +179,19 @@ test('GoodWe SEMS+: logs in once (hashed password, signature), finds the install
   const j2 = await (await handleRemoto(req('remoto/sems/estado?sn=5048KETU1234'), 'remoto/sems/estado', store, { fetcher })).json();
   assert.equal(j2.nome, 'Casa Silva');assert.equal(j2.inversores[0].sn, '5048KETU1234');
 }));
+
+test('Smart Life list shows the home of each device (one home per client in the ENAT account)', env({ TUYA_ACCESS_ID: 'tid', TUYA_ACCESS_SECRET: 'tsec', TUYA_ENDPOINT: 'https://tuya.test' }, async () => {
+  const store = blobs(), homes = [];
+  const fetcher = async (url) => {
+    const p = url.replace('https://tuya.test', '');
+    const res = p.startsWith('/v1.0/token') ? { access_token: 'TK', expire_time: 7200 }
+      : p.startsWith('/v1.0/iot-01/associated-users/devices') ? { devices: [{ id: 'd1', name: 'AC sala', product_name: 'Ekallor', online: true, owner_id: '11' }, { id: 'd2', name: 'Bomba', online: false, owner_id: '22' }, { id: 'd3', name: 'Sem casa', online: true }], has_more: false }
+      : p.startsWith('/v1.0/homes/') ? (homes.push(p), { name: p.endsWith('/11') ? 'Casa Jorge Nobre' : 'Casa Ana' })
+      : {};
+    return { json: async () => ({ success: true, result: res }) };
+  };
+  const j = await (await handleRemoto(new Request('https://app.test/api/remoto/tuya/dispositivos'), 'remoto/tuya/dispositivos', store, { fetcher })).json();
+  assert.deepEqual(j.dispositivos.map((d) => [d.id, d.casa]), [['d1', 'Casa Jorge Nobre'], ['d2', 'Casa Ana'], ['d3', '']]);
+  assert.equal(homes.length, 2, 'each home is read once');
+  assert.ok(!('casaId' in j.dispositivos[0]));
+}));

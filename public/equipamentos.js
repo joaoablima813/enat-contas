@@ -148,8 +148,8 @@ function eqRemoto(e,i){
  } else {
   if(!e.tuyaId){
    const list=EQ_TUYA;
-   body=`<p class="note">Ligue a conta Smart Life do cliente ao projeto da ENAT e escolha aqui o equipamento.</p><button type="button" class="btn alt" data-eqr="tuya-list" data-i="${i}" ${L.loading?'disabled':''}>${L.loading?'A procurar…':'Escolher o equipamento na Smart Life'}</button>`+
-    (list?`<div class="grp eq-pick">${list.length?list.map(x=>`<button type="button" class="row invoice-row" data-eqr="tuya-pick" data-i="${i}" data-id="${esc(x.id)}" data-nome="${esc(x.nome)}"><div class="rt"><b>${esc(x.nome)}</b><span>${esc([x.produto,x.online?'online':'offline'].filter(Boolean).join(' · '))}</span></div></button>`).join(''):'<div class="empty"><b>Nenhum equipamento encontrado.</b> O email e a palavra-passe da Smart Life não chegam: a conta do cliente tem de ser ligada uma vez ao projeto da ENAT na Tuya.<br>1. No PC, entre em platform.tuya.com › Cloud › projeto «ENAT App» › Devices › Link App Account › Add App Account (aparece um código QR).<br>2. Na app Smart Life com a conta do cliente: Eu › ícone de digitalizar (canto superior direito) › leia o código QR e confirme.<br>3. Volte aqui e carregue outra vez em «Escolher o equipamento na Smart Life».</div>'}</div>`:'');
+   body=`<p class="note">Os equipamentos aparecem aqui quando estão na conta Smart Life da ENAT (uma casa por cliente) ou numa casa do cliente onde a ENAT foi adicionada como membro.</p><button type="button" class="btn alt" data-eqr="tuya-list" data-i="${i}" ${L.loading?'disabled':''}>${L.loading?'A procurar…':'Escolher o equipamento na Smart Life'}</button>`+
+    (list?`<div class="grp eq-pick">${list.length?eqTuyaOrdem(list).map(x=>`<button type="button" class="row invoice-row" data-eqr="tuya-pick" data-i="${i}" data-id="${esc(x.id)}" data-nome="${esc(x.nome)}"><div class="rt"><b>${esc(x.nome)}</b><span>${esc([x.casa&&'Casa: '+x.casa,x.produto,x.online?'online':'offline'].filter(Boolean).join(' · '))}</span></div></button>`).join(''):'<div class="empty"><b>Nenhum equipamento encontrado.</b> Na app Smart Life:<br>• ao instalar: emparelhe o equipamento na conta da ENAT, numa casa com o nome do cliente, e adicione o email do cliente como membro dessa casa (Perfil › Gestão de casa › Adicionar membro);<br>• ou peça ao cliente para adicionar o email da ENAT como membro da casa dele.<br>Depois carregue outra vez em «Escolher o equipamento na Smart Life».</div>'}</div>`:'');
   } else {
    body=`<p class="note">Smart Life: <b>${esc(e.tuyaNome||e.tuyaId)}</b> <button type="button" class="link" data-eqr="tuya-unpick" data-i="${i}">mudar</button></p><button type="button" class="btn alt" data-eqr="tuya" data-i="${i}" ${L.loading?'disabled':''}>${L.loading?'A ler…':'Ver estado agora'}</button>`;
    if(d){
@@ -204,6 +204,11 @@ async function eqRemotoAcao(b){
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-eqr]');if(b)eqRemotoAcao(b)});
 document.addEventListener('change',ev=>{const k=ev.target.closest('[data-eqr-dkmodo]');if(k){k.dataset.eqr='dk-modo';eqRemotoAcao(k);return}const s=ev.target.closest('[data-eqr-sel]');if(s){s.dataset.eqr='tuya-sel';s.dataset.code=s.dataset.eqrSel;eqRemotoAcao(s)}});
 const eqObra=()=>S.obras.find(o=>o.id===V.obra);
+// Na lista da Smart Life, primeiro os equipamentos da casa com o nome do cliente da obra aberta.
+const eqNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function eqTuyaOrdem(list){const o=eqObra(),pal=eqNorm((o?.client||'')+' '+(o?.name||'')).split(/[^a-z0-9]+/).filter(w=>w.length>3);
+ const pts=x=>{const c=eqNorm(x.casa+' '+x.nome);return pal.filter(w=>c.includes(w)).length};
+ return list.map((x,k)=>({x,k,p:pts(x)})).sort((a,b)=>b.p-a.p||a.k-b.k).map(y=>y.x)}
 const eqAnos=()=>parseInt(String(globalThis.ENAT_EMPRESA?.garantiaEquip||'3'),10)||3;
 const eqMais=(d,anos)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return '';const x=new Date(d+'T12:00:00');x.setFullYear(x.getFullYear()+anos);return x.toISOString().slice(0,10)};
 const eqDia=d=>String(d||'').split('-').reverse().join('/');

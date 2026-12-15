@@ -346,11 +346,14 @@ export async function handleRemoto(req, path, store, opts = {}) {
       let last = '';
       for (let i = 0; i < 10; i++) {
         const r = await tuya(store, 'GET', '/v1.0/iot-01/associated-users/devices?size=100' + (last ? '&last_row_key=' + encodeURIComponent(last) : ''), opts);
-        for (const d of r?.devices || []) out.push({ id: d.id, nome: d.name, produto: d.product_name || '', categoria: d.category || '', online: Boolean(d.online) });
+        for (const d of r?.devices || []) out.push({ id: d.id, nome: d.name, produto: d.product_name || '', categoria: d.category || '', online: Boolean(d.online), casaId: String(d.owner_id || '') });
         if (!r?.has_more || !r.last_row_key) break;
         last = r.last_row_key;
       }
-      return json(200, { dispositivos: out });
+      // Nome da «casa» Smart Life de cada equipamento (a ENAT usa uma casa por cliente na conta Smart Life da empresa).
+      const casas = [...new Set(out.map((d) => d.casaId).filter(Boolean))].slice(0, 40);
+      const nomes = Object.fromEntries(await Promise.all(casas.map(async (h) => [h, (await tuya(store, 'GET', `/v1.0/homes/${encodeURIComponent(h)}`, opts).catch(() => null))?.name || ''])));
+      return json(200, { dispositivos: out.map(({ casaId, ...d }) => ({ ...d, casa: nomes[casaId] || '' })) });
     }
     if (path === 'remoto/tuya/estado') {
       const id = q('id');

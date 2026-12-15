@@ -65,6 +65,9 @@ const ERROS = {
   21211: 'O número do cliente não é válido.',
 };
 
+// O Twilio usa o código 20003 também para a verificação de identidade (Trust Hub) por aprovar.
+export const erroTxt = (e) => /compliance|KYC|Trust Hub/i.test(e?.message || '') ? 'A conta Twilio ainda não tem a verificação de identidade aprovada. Complete o perfil no Trust Hub do Twilio.' : ERROS[e?.code];
+
 // Pedido do Twilio quando a app começa uma chamada. É público (o Twilio não envia a sessão da app), por isso só liga ao cliente
 // se a chamada de origem existir mesmo na conta, vier da app da ENAT e ainda estiver ativa; e só uma vez por chamada.
 export async function voz(req, store, c, f = fetch) {
@@ -82,7 +85,7 @@ export async function voz(req, store, c, f = fetch) {
     }
   } catch (e) {
     console.error('telefone voz', e.message);
-    return say(ERROS[e.code] || 'Não foi possível fazer a chamada. Tente outra vez.');
+    return say(erroTxt(e) || 'Não foi possível fazer a chamada. Tente outra vez.');
   }
   // Transcrição (opcional, paga à parte ao Twilio): as duas vozes em separado — a da app (ENAT) e a que se ouve (Cliente).
   const trans = p.Transcrever === '1' ? `<Start><Transcription languageCode="pt-PT" track="both_tracks" inboundTrackLabel="ENAT" outboundTrackLabel="Cliente" partialResults="false" statusCallbackUrl="${new URL(req.url).origin}/api/telefone/transcricao?call=${p.CallSid}&amp;k=${chaveTrans(c, p.CallSid)}"/></Start>` : '';
@@ -108,7 +111,7 @@ export async function handleTelefone(req, path, store, f = fetch) {
   if (path === 'telefone/token') {
     if (!c) return json(200, { ativo: false });
     try { return json(200, { ativo: true, token: accessToken(c, await appSid(c, store, new URL(req.url).origin, f)), validade: 3600 }); }
-    catch (e) { console.error('telefone token', e.message); return json(502, { error: ERROS[e.code] || 'Não foi possível ligar ao Twilio. Verifique a conta e as chaves.' }); }
+    catch (e) { console.error('telefone token', e.message); return json(502, { error: erroTxt(e) || 'Não foi possível ligar ao Twilio. Verifique a conta e as chaves.' }); }
   }
   if (!c) return json(400, { error: 'O telefone da app ainda não está configurado.' });
   const u = new URL(req.url), callSid = u.searchParams.get('call') || '';

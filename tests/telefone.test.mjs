@@ -100,3 +100,9 @@ test('transcription: only with the switch on, signed callback, both voices in or
     assert.deepEqual((await get()).falas, [], 'deleted from the server after the app has it');
   } finally { process.env = keep; }
 });
+
+test('Twilio identity check not approved is explained (not "invalid key")', async () => {
+  const { erroTxt } = await import('../netlify/lib/telefone.mjs');
+  assert.match(erroTxt({ code: 20003, message: 'twilio 401 20003 Primary compliance profile is not approved. Please complete the KYC process in Trust Hub' }), /verificação de identidade/);
+  assert.match(erroTxt({ code: 20003, message: 'Authenticate' }), /chave do Twilio não é válida/);
+});

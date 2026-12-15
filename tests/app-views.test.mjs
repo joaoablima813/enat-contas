@@ -633,3 +633,10 @@ test('a phone number typed in the address of a hand-made lead moves to the conta
  run("leadDraft=leadNew();leadDraft.name='Novo';leadDraft.address='961234567';leadSave()");
  assert.equal(run('S.leads.at(-1).contact'),'961234567');
 });
+
+test('Smart Life picker lists first the devices from the home named after the job client',()=>{
+ const {run}=app({...state,obras:[...state.obras,{id:'oj',name:'Ar condicionado Ekallor – Jorge Teixeira Nobre',client:'Jorge Teixeira Nobre',status:'em_curso',valor:0}]});
+ run("V.obra='oj'");
+ const r=run(`eqTuyaOrdem([{id:'a',nome:'Bomba',casa:'Casa Ana'},{id:'b',nome:'AC',casa:'Casa Jorge Nobre'},{id:'c',nome:'X',casa:''}]).map(x=>x.id).join()`);
+ assert.equal(r,'b,a,c');
+});

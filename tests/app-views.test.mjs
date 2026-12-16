@@ -640,3 +640,18 @@ test('Smart Life picker lists first the devices from the home named after the jo
  const r=run(`eqTuyaOrdem([{id:'a',nome:'Bomba',casa:'Casa Ana'},{id:'b',nome:'AC',casa:'Casa Jorge Nobre'},{id:'c',nome:'X',casa:''}]).map(x=>x.id).join()`);
  assert.equal(r,'b,a,c');
 });
+
+test('labor: technician field with the usual names (or any other), saved on the payment and totalled per technician on the dashboard',()=>{
+ const {run}=app(state);
+ run("D={kind:'labor',obra:'o1',date:'2026-03-01',entries:[{topic:'Geral / outros',desc:'',total:'',billing:'nao_faturado'}]}");
+ const f=run('laborForm(D)');assert.match(f,/list="tec-list"/);for(const n of ['Diogo Cunha','Fábio Rua','Samuel Forte'])assert.match(f,new RegExp('<option value="'+n+'">'));
+ run("S.tx.push(withBase({id:'m1',obra:'o1',type:'mao_obra',desc:'',topic:'Geral / outros',date:today(),total:500,billing:'nao_faturado',tecnico:tecNome('  diogo   cunha '),rate:0}))");
+ run("S.tx.push(withBase({id:'m2',obra:'o1',type:'mao_obra',desc:'',topic:'Geral / outros',date:'2020-05-01',total:300,billing:'faturado',tecnico:tecNome('Diogo Cunha'),rate:0}))");
+ run("S.tx.push(withBase({id:'m3',obra:'o1',type:'mao_obra',desc:'',topic:'Geral / outros',date:today(),total:150,billing:'nao_faturado',tecnico:tecNome('Rui <Eletricista>'),rate:0}))");
+ assert.equal(run("S.tx.find(x=>x.id==='m1').tecnico"),'Diogo Cunha');
+ assert.match(run('laborForm(D)'),/<option value="Rui &lt;Eletricista>">/);
+ const d=run('dashHtml()');assert.match(d,/Pago aos técnicos/);
+ assert.match(d,/Diogo Cunha<\/span><i><em[^>]*><\/em><\/i><b>800,00\s€<small>500,00\s€<\/small>/);
+ assert.match(d,/Rui &lt;Eletricista>/);assert.match(d,/Sem técnico indicado/);
+ assert.match(run("txRow(S.tx.find(x=>x.id==='m1'))"),/Diogo Cunha · Geral/);
+});

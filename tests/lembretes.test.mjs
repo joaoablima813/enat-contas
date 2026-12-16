@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { due, pausas, emailText, waTemplate, waNumber, runLembretes } from '../netlify/lib/lembretes.mjs';
+import { due, temObra, pausas, emailText, waTemplate, waNumber, runLembretes } from '../netlify/lib/lembretes.mjs';
 
 const D = 864e5, now = Date.parse('2026-11-24T11:00:00Z'); // terça-feira, 11h em Lisboa
 const at = (d) => new Date(now - d * D).toISOString();
@@ -21,6 +21,23 @@ test('reminders at 4 and 10 days, stopping on any answer, expiry, accepted/refus
   ];
   const r = due(rows, events, [{ id: 'L6', stage: 'perdido' }], now);
   assert.deepEqual(r.map((x) => [x.quote, x.step]), [[1, 1], [2, 2]]);
+});
+
+test('reminders stop when the client already has a job, even one created by hand', () => {
+  const rows = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, document: doc({ client: 'Cliente ' + id, email: 'c' + id + '@exemplo.pt', contact: '91' + id + ' 000 000' }) }));
+  rows[3].document.client = 'Idália Rocha';
+  const events = rows.map((r) => ({ quoteId: r.id, kind: 'enviado', at: at(4.5) }));
+  const obras = [
+    { id: 'o1', orc: 1, status: 'em_curso', client: 'Outro' },                                         // obra feita deste orçamento
+    { id: 'o2', status: 'concluida', done: '2026-11-15', client: 'X', email: 'C2@exemplo.pt' },        // obra à mão, mesmo email
+    { id: 'o3', status: 'em_curso', client: 'Y', phone: '+351 913 000 000' },                          // mesmo telemóvel
+    { id: 'o4', status: 'pausada', client: 'idalia  ROCHA' },                                          // mesmo nome completo
+    { id: 'o5', status: 'concluida', done: '2025-01-10', client: 'Cliente 5', email: 'c5@exemplo.pt' }, // obra antiga: novo orçamento segue
+    { id: 'o6', status: 'orcamento', client: 'Cliente 6', email: 'c6@exemplo.pt' },                    // ainda em orçamento
+    { id: 'o7', status: 'concluida', antiga: true, client: 'Cliente 7', email: 'c7@exemplo.pt' },       // histórico anterior à app
+  ];
+  assert.deepEqual(due(rows, events, [], now, obras).map((x) => x.quote), [5, 6, 7]);
+  assert.equal(temObra(9, { client: 'Ana' }, [{ status: 'em_curso', client: 'Ana' }]), false); // só o primeiro nome não chega
 });
 
 test('client messages: link, validity and the options to answer', () => {

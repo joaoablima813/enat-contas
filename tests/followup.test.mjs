@@ -28,3 +28,10 @@ test('a client who asked a question is flagged in the reminder', () => {
   ], now);
   assert.match(due[0].body, /Tenho uma dúvida/);
 });
+
+test('no follow-up when the client already has a job', () => {
+  const rows = [{ id: 1, client: 'Rui Costa', date: '2026-11-10', email: 'rui@exemplo.pt' }, { id: 2, client: 'Rui Costa', date: '2026-11-10', email: 'rui@exemplo.pt' }];
+  const events = [{ quoteId: 1, kind: 'enviado', at: at(3) }, { quoteId: 2, kind: 'enviado', at: at(3) }];
+  assert.equal(followups(rows, events, now).length, 2);
+  assert.equal(followups(rows, events, now, [{ id: 'o', status: 'em_curso', client: 'Rui Costa', email: 'RUI@exemplo.pt' }]).length, 0);
+});

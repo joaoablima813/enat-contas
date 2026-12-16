@@ -2,7 +2,7 @@
 // - 4 dias depois do envio: email + WhatsApp com o link da proposta e o pedido de resposta;
 // - 10 dias depois: último lembrete, com a data de validade.
 // Param quando o cliente responde (qualquer decisão ou «Tenho dúvidas»), quando a proposta expira, é aceite/recusada
-// na app ou a lead passa a «Ganho» ou «Perdido». Enviados das 10h às 19h (hora de Lisboa), de segunda a sábado.
+// na app, a lead passa a «Ganho» ou «Perdido», ou o cliente já tem obra (mesmo criada à mão). Enviados das 10h às 19h (hora de Lisboa), de segunda a sábado.
 // «Preciso de mais tempo» com uma data: nesse dia chega um aviso ao telemóvel para voltar a contactar.
 // O WhatsApp automático usa a WhatsApp Cloud API da Meta (WHATSAPP_TOKEN e WHATSAPP_PHONE_ID); sem ela só segue o email.
 import { TZ } from './push.mjs';
@@ -37,8 +37,23 @@ export function waTemplate(step, x, token) {
   return { name: WA_TEMPLATES[step], language: { code: 'pt_PT' }, components: [{ type: 'body', parameters: body }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] }] };
 }
 
-// rows: [{id, document}], events: [{quoteId, kind, at, note}], leads: estado.leads. Devolve os lembretes devidos.
-export function due(rows, events, leads = [], now = Date.now()) {
+// O cliente já tem obra (adjudicou): a obra veio deste orçamento, ou é do mesmo cliente (email, telemóvel ou nome completo)
+// e está em curso, pausada ou foi concluída até 6 meses antes do envio. Assim também param quando a obra foi criada à mão.
+const nomeN = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const tel9 = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+export function temObra(quoteId, d, obras = [], t0 = Date.now()) {
+  const email = String(d?.email || '').trim().toLowerCase(), tel = tel9(d?.contact), nome = nomeN(d?.client);
+  return obras.some((o) => {
+    if (!o || o.antiga) return false;
+    if (o.orc === quoteId || (d?.obra && o.id === d.obra)) return true;
+    if (!['em_curso', 'pausada', 'concluida'].includes(o.status)) return false;
+    if (o.status === 'concluida' && o.done && Date.parse(o.done + 'T00:00:00Z') < t0 - 183 * D) return false;
+    return (email && String(o.email || '').trim().toLowerCase() === email) || (tel && tel9(o.phone) === tel) || (nome.includes(' ') && nomeN(o.client) === nome);
+  });
+}
+
+// rows: [{id, document}], events: [{quoteId, kind, at, note}], leads: estado.leads, obras: estado.obras. Devolve os lembretes devidos.
+export function due(rows, events, leads = [], now = Date.now(), obras = []) {
   const by = new Map(), stage = new Map(leads.map((l) => [l.id, l.stage]));
   for (const e of events) { if (!by.has(e.quoteId)) by.set(e.quoteId, []); by.get(e.quoteId).push(e); }
   const today = new Date(now).toISOString().slice(0, 10), out = [];
@@ -48,7 +63,7 @@ export function due(rows, events, leads = [], now = Date.now()) {
     if (!sent || !['enviado', 'rascunho', undefined].includes(d.status)) continue;
     if (d.lead && ['ganho', 'perdido'].includes(stage.get(d.lead))) continue;
     const t0 = new Date(sent.at).getTime(), after = ev.filter((e) => new Date(e.at).getTime() >= t0);
-    if (after.some((e) => ANSWERS.includes(e.kind)) || today > expires(d)) continue;
+    if (after.some((e) => ANSWERS.includes(e.kind)) || today > expires(d) || temObra(r.id, d, obras, t0)) continue;
     const done = new Set(after.filter((e) => e.kind === 'lembrete').map((e) => Number(String(e.note).match(/^Lembrete (\d)/)?.[1])));
     // Só o mais recente em falta: se o de 4 dias falhou e já passaram 10, segue apenas o de 10 (até a proposta expirar).
     const s = [...STEPS].reverse().find((s) => now - t0 >= s.days * D);
@@ -144,7 +159,7 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
   const { rows, events } = await load();
   const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
   const sent = (await store.get('lembretes-enviados', { type: 'json' }).catch(() => null)) || {};
-  const todo = due(rows, events, state.leads || [], now).filter((x) => !sent[x.key]).slice(0, 10);
+  const todo = due(rows, events, state.leads || [], now, state.obras || []).filter((x) => !sent[x.key]).slice(0, 10);
   const avisos = pausas(events, rows, now).filter((x) => !sent[x.key]);
   for (const x of avisos) sent[x.key] = now;
   for (const k of Object.keys(sent)) if (now - sent[k] > 60 * D) delete sent[k];

@@ -3,14 +3,16 @@
 // - aberta há 2 dias sem resposta → primeiro contacto; aberta há 5 dias → segundo contacto.
 // Cada aviso é enviado uma vez por proposta, das 9h às 21h (hora de Lisboa), e deixa de ser enviado ao fim de 14 dias.
 import { sendPush, TZ } from './push.mjs';
+import { temObra } from './lembretes.mjs';
 
 const H = 3600e3, D = 24 * H;
 const ANSWERS = ['adjudicar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou'];
 const number = (q) => 'ORC ' + (String(q.date || '').slice(0, 4) || '') + '/' + String(q.id).padStart(4, '0');
 const days = (ms) => Math.floor(ms / D);
 
-// rows: [{id, client, date}], events: [{quoteId, kind, at}] ordenados por data.
-export function followups(rows, events, now = Date.now()) {
+// rows: [{id, client, date, email, contact, obra}], events: [{quoteId, kind, at}] ordenados por data; obras: estado.obras.
+// Quando o cliente já tem obra (adjudicou), não há seguimento a fazer.
+export function followups(rows, events, now = Date.now(), obras = []) {
   const by = new Map();
   for (const e of events) { if (!by.has(e.quoteId)) by.set(e.quoteId, []); by.get(e.quoteId).push(e); }
   const out = [];
@@ -19,7 +21,7 @@ export function followups(rows, events, now = Date.now()) {
     const sent = ev.filter((e) => e.kind === 'enviado').at(-1);
     if (!sent) continue;
     const t0 = new Date(sent.at).getTime(), after = ev.filter((e) => new Date(e.at).getTime() >= t0);
-    if (after.some((e) => ANSWERS.includes(e.kind)) || now - t0 > 14 * D) continue;
+    if (after.some((e) => ANSWERS.includes(e.kind)) || now - t0 > 14 * D || temObra(q.id, q, obras, t0)) continue;
     const seen = after.find((e) => e.kind === 'visto'), who = String(q.client || '').trim() || 'Cliente', n = number(q);
     const base = { quote: q.id, tag: 'seguimento-' + q.id };
     if (!seen) {
@@ -47,11 +49,12 @@ export async function runQuoteFollowups(store, now = Date.now()) {
   const { quotes, quoteEvents } = await import('../../db/schema.js');
   const { gte, sql } = await import('drizzle-orm');
   const [rows, events] = await Promise.all([
-    db.select({ id: quotes.id, client: sql`${quotes.document}->>'client'`, date: sql`${quotes.document}->>'date'` }).from(quotes).where(gte(quotes.updatedAt, new Date(now - 30 * D))),
+    db.select({ id: quotes.id, client: sql`${quotes.document}->>'client'`, date: sql`${quotes.document}->>'date'`, email: sql`${quotes.document}->>'email'`, contact: sql`${quotes.document}->>'contact'`, obra: sql`${quotes.document}->>'obra'` }).from(quotes).where(gte(quotes.updatedAt, new Date(now - 30 * D))),
     db.select({ quoteId: quoteEvents.quoteId, kind: quoteEvents.kind, at: quoteEvents.createdAt }).from(quoteEvents).where(gte(quoteEvents.createdAt, new Date(now - 30 * D))).orderBy(quoteEvents.id),
   ]);
   const sent = (await store.get('seguimento-enviados', { type: 'json' })) || {};
-  const due = followups(rows, events, now).filter((a) => !sent[a.key]);
+  const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
+  const due = followups(rows, events, now, state.obras || []).filter((a) => !sent[a.key]);
   if (!due.length) return { sent: 0 };
   for (const a of due) sent[a.key] = now;
   for (const k of Object.keys(sent)) if (now - sent[k] > 30 * D) delete sent[k];

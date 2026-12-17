@@ -6,10 +6,19 @@ export function excelData(state, now = new Date()) {
  const r2=n=>Math.round((n||0)*100)/100;
  const srt=a=>[...a].sort((x,y)=>(y.date||'').localeCompare(x.date||''));
  S.tx=S.tx.map(x=>{if(x.fx)return x;const rate=x.type==='mao_obra'?(x.billing==='faturado'?23:0):x.type==='fatura'?x.rate:0;const base=x.total/(1+(rate||0)/100);return {...x,base,iva:x.total-base}});
+const fatCt=x=>x.cb==null?x.total:x.ct??(x.base>0?x.cb*x.total/x.base:x.cb);
+function stkTaxa(u){
+ if(u&&u.ivr!=null&&u.ivr!==''&&Number.isFinite(+u.ivr))return +u.ivr;
+ const st=(S.stock||[]).find(x=>x.id===u?.sid)||u||{},v=S.inv.find(x=>x.id===st.inv),t=v&&S.tx.find(x=>x.id===v.tx);
+ return t&&t.base>0?(t.total/t.base-1)*100:(S.vat??23);
+}
 function calc(o){
  const t=S.tx.filter(x=>x.obra===o.id),s=(ty,k)=>t.filter(x=>x.type===ty).reduce((a,x)=>a+x[k],0);
  const base=o.valor/(1+S.vat/100),ivaLiq=o.valor-base;
- const fb=s('fatura','base'),fi=s('fatura','iva')+s('mao_obra','iva'),ft=s('fatura','total'),de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
+ // Como na app: das faturas repartidas só conta a parte gasta nesta obra (cb s/ IVA, ct c/ IVA), mais o material tirado do stock.
+ const fat=t.filter(x=>x.type==='fatura'),sb=(o.stk||[]).reduce((a,u)=>a+u.qty*u.cu,0),sT=(o.stk||[]).reduce((a,u)=>a+u.qty*u.cu*(1+stkTaxa(u)/100),0);
+ const fb=fat.reduce((a,x)=>a+(x.cb??x.base),0)+sb,ft=fat.reduce((a,x)=>a+fatCt(x),0)+sT,de=s('despesa','total'),mo=s('mao_obra','base'),mt=s('mao_obra','total'),mi=s('mao_obra','iva'),rec=s('recebimento','total');
+ const fi=ft-fb+mi;
  const custo=fb+de+mo,lucro=base-custo,pago=ft+de+mt;
  return{o,t,base,ivaLiq,fb,fi,ft,de,mo,mt,mi,rec,custo,lucro,pago,margem:base?lucro/base*100:0,ivaEst:ivaLiq-fi,caixa:rec-pago,porRec:o.valor-rec};
 }

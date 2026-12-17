@@ -68,3 +68,16 @@ test('purchases: one name per supplier (accents, case and short names), year and
  assert.equal(T.Materiais[1][1],'ANTONIO MATOS, LDA');assert.equal(T.Materiais[1][13],'2026');assert.equal(T.Materiais[1][14],123);
  const O=excelData(s).tables.Obras;assert.deepEqual(O[0].slice(-3),['Custos c/ IVA','Lucro c/ IVA','Por receber s/ IVA']);assert.deepEqual(O[1].slice(-3),[381.3,-281.3,81.3]);
 });
+
+test('excel data: split invoices count only the part used in the job, plus the material taken from stock (same as the app)', () => {
+  const state = { vat: 23, obras: [
+    { id: 'a', name: 'A', client: 'x', status: 'concluida', valor: 4000 },
+    { id: 'b', name: 'B', client: 'y', status: 'concluida', valor: 9000, stk: [{ sid: 's1', name: 'Bateria', qty: 1, cu: 1000, ivr: 23 }] },
+  ], tx: [{ id: 't1', obra: 'a', type: 'fatura', total: 2460, base: 2000, iva: 460, rate: 23, fx: 1, cb: 1000 }],
+  inv: [{ id: 'v1', tx: 't1', obra: 'a', items: [] }], stock: [{ id: 's1', inv: 'v1', qty: 0 }] };
+  const [h, ...rows] = excelData(state).tables.Obras, col = (r, k) => r[h.indexOf(k)];
+  const A = rows.find((r) => r[0] === 'A'), B = rows.find((r) => r[0] === 'B');
+  assert.equal(col(A, 'Materiais s/ IVA'), 1000); assert.equal(col(A, 'Custos c/ IVA'), 1230);
+  assert.equal(col(B, 'Materiais s/ IVA'), 1000); assert.equal(col(B, 'Custos c/ IVA'), 1230);
+  assert.equal(col(B, 'IVA suportado'), 230);
+});

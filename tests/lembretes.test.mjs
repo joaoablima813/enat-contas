@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { due, temObra, pausas, emailText, waTemplate, waNumber, runLembretes } from '../netlify/lib/lembretes.mjs';
+import { due, temObra, pausas, emailText, waTemplate, waNumber, runLembretes, payloadWa, lerPayloadWa, modelosBotoes } from '../netlify/lib/lembretes.mjs';
 
 const D = 864e5, now = Date.parse('2026-11-24T11:00:00Z'); // terça-feira, 11h em Lisboa
 const at = (d) => new Date(now - d * D).toISOString();
@@ -115,4 +115,45 @@ test('run: old unanswered proposals (still valid) get the 10-day reminder, one e
   assert.equal((await runLembretes(store, now, deps)).sent, 1, 'two proposals for the same client → one email');
   assert.match(mails[0][1], /Ainda está interessado/);
   assert.equal((await runLembretes(store, now + 20 * 60e3, deps)).sent, 0, 'the other one is not sent later either');
+});
+
+test('WhatsApp quick replies: signed answer per proposal, template with buttons only once approved', async () => {
+  const p = payloadWa(12, 'avancar', 'k1');
+  assert.deepEqual(lerPayloadWa(p, 'k1'), { quote: 12, kind: 'avancar' });
+  assert.equal(lerPayloadWa(p, 'outra'), null, 'another key does not validate');
+  assert.equal(lerPayloadWa(p.replace('|12|', '|13|'), 'k1'), null, 'cannot answer for another proposal');
+  assert.equal(lerPayloadWa('enat|12|adjudicar|0000000000000000', 'k1'), null);
+  const v = { nome: 'Ana', numero: 'ORC 2026/0012', validade: '10/12/2026' };
+  const t = waTemplate(1, v, 'tok', 12);
+  assert.equal(t.name, 'enat_lembrete_4_dias_b');
+  assert.deepEqual(t.components.slice(2).map((c) => [c.sub_type, c.index]), [['quick_reply', '1'], ['quick_reply', '2'], ['quick_reply', '3']]);
+  assert.equal(waTemplate(1, v, 'tok').components.length, 2);
+  // Creates the templates with buttons from the current ones (same text and link) and remembers the state.
+  const blobs = new Map(), store = { get: async (k) => blobs.get(k) ?? null, setJSON: async (k, v) => blobs.set(k, v) }, calls = [];
+  const old = (name) => ({ name, status: 'APPROVED', components: [{ type: 'BODY', text: 'Olá {{1}}', example: { body_text: [['Ana']] } }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver', url: 'https://x/proposta/{{1}}', example: ['https://x/proposta/a'] }] }] });
+  let list = [old('enat_lembrete_4_dias'), old('enat_lembrete_10_dias')];
+  const f = async (url, o = {}) => { calls.push([o.method || 'GET', url, o.body]); return { ok: true, json: async () => (o.method === 'POST' ? { id: '1', status: 'PENDING' } : { data: list }) }; };
+  assert.deepEqual(await modelosBotoes(store, 1e12, { token: 'x', base: 'https://api', f }), {});
+  const posts = calls.filter((c) => c[0] === 'POST').map((c) => JSON.parse(c[2]));
+  assert.deepEqual(posts.map((p) => p.name), ['enat_lembrete_4_dias_b', 'enat_lembrete_10_dias_b']);
+  assert.deepEqual(posts[0].components[1].buttons.map((b) => b.type + ':' + b.text), ['URL:Ver', 'QUICK_REPLY:Quero avançar', 'QUICK_REPLY:Ainda estou a pensar', 'QUICK_REPLY:Não vou avançar']);
+  assert.equal(posts[0].components[0].text, 'Olá {{1}}');
+  calls.length = 0;
+  assert.deepEqual(await modelosBotoes(store, 1e12 + 3600e3, { token: 'x', base: 'https://api', f }), {});
+  assert.equal(calls.length, 0, 'asks Meta at most every 6 hours');
+  list = [...list, { name: 'enat_lembrete_4_dias_b', status: 'APPROVED' }, { name: 'enat_lembrete_10_dias_b', status: 'PENDING' }];
+  assert.deepEqual(await modelosBotoes(store, 1e12 + 7 * 3600e3, { token: 'x', base: 'https://api', f }), { 1: true });
+  // The reminder uses the buttons template only for the approved step.
+  blobs.set('proposta-link-1', { token: 'tok1' });
+  const was = [], recs = [];
+  const deps = { load: async () => ({ rows: [{ id: 1, document: doc() }], events: [{ quoteId: 1, kind: 'enviado', at: at(4.5) }] }), mail: async () => {}, wa: async (...a) => was.push(a), waOn: true, record: async (...a) => recs.push(a), push: async () => {}, modelos: async () => ({ 1: true }) };
+  await runLembretes(store, now, deps);
+  assert.equal(was[0][1].name, 'enat_lembrete_4_dias_b');
+  assert.match(recs[0][1], /WhatsApp com botões/);
+});
+
+test('an answer by WhatsApp button stops the reminders', () => {
+  const rows = [{ id: 1, document: doc() }];
+  const events = [{ quoteId: 1, kind: 'enviado', at: at(4.5) }, { quoteId: 1, kind: 'avancar', at: at(1) }];
+  assert.equal(due(rows, events, [], now).length, 0);
 });

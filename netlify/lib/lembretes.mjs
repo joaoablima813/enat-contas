@@ -5,13 +5,28 @@
 // na app, a lead passa a «Ganho» ou «Perdido», ou o cliente já tem obra (mesmo criada à mão). Enviados das 10h às 19h (hora de Lisboa), de segunda a sábado.
 // «Preciso de mais tempo» com uma data: nesse dia chega um aviso ao telemóvel para voltar a contactar.
 // O WhatsApp automático usa a WhatsApp Cloud API da Meta (WHATSAPP_TOKEN e WHATSAPP_PHONE_ID); sem ela só segue o email.
+// Botões de resposta rápida (modelos «_b»): o cliente responde com um toque no WhatsApp; a resposta chega ao webhook
+// (whatsapp-webhook.mjs) com um código assinado e fica registada na proposta como se respondesse na página.
+// Os modelos com botões são criados sozinhos a partir dos atuais; até a Meta os aprovar, seguem os modelos sem botões.
 import { TZ } from './push.mjs';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const D = 864e5;
-const ANSWERS = ['adjudicar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou', 'duvida'];
+const ANSWERS = ['adjudicar', 'avancar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou', 'duvida'];
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 export const STEPS = [{ step: 1, days: 4 }, { step: 2, days: 10 }];
 export const WA_TEMPLATES = { 1: 'enat_lembrete_4_dias', 2: 'enat_lembrete_10_dias' };
+export const WA_BOTOES = { 1: 'enat_lembrete_4_dias_b', 2: 'enat_lembrete_10_dias_b' };
+export const RESPOSTAS_WA = [['avancar', 'Quero avançar'], ['pensar', 'Ainda estou a pensar'], ['rejeitar', 'Não vou avançar']];
+const WABA = () => process.env.WHATSAPP_WABA_ID || '109908338848494';
+const assina = (quote, kind, key) => createHmac('sha256', String(key || '')).update('wa:' + quote + ':' + kind).digest('hex').slice(0, 16);
+export const payloadWa = (quote, kind, key = process.env.WHATSAPP_TOKEN) => 'enat|' + quote + '|' + kind + '|' + assina(quote, kind, key);
+export function lerPayloadWa(p, key = process.env.WHATSAPP_TOKEN) {
+  const m = /^enat\|(\d{1,9})\|(avancar|pensar|rejeitar)\|([0-9a-f]{16})$/.exec(String(p || ''));
+  if (!m || !key) return null;
+  const a = Buffer.from(m[3]), b = Buffer.from(assina(m[1], m[2], key));
+  return a.length === b.length && timingSafeEqual(a, b) ? { quote: Number(m[1]), kind: m[2] } : null;
+}
 const number = (q) => 'ORC ' + (String(q.date || '').slice(0, 4) || '') + '/' + String(q.id).padStart(4, '0');
 const expires = (d) => new Date(Date.parse(d.date + 'T00:00:00Z') + (Number(d.validity) || 15) * D).toISOString().slice(0, 10);
 const dmy = (s) => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
@@ -32,9 +47,40 @@ export function emailText(step, x) {
     text: ola + '\n\nNão queremos insistir, apenas saber se ainda podemos ajudar com o orçamento ' + x.numero + '.\n\nSe o preço, o equipamento ou a data não forem os ideais, diga-nos. Muitas vezes conseguimos ajustar a proposta.\n\n' + x.link + '\n\nA proposta é válida até ' + x.validade + '. Se já decidiu não avançar, também nos ajuda saber o motivo. Leva 10 segundos.' + assina,
   };
 }
-export function waTemplate(step, x, token) {
+export function waTemplate(step, x, token, quote = 0) {
   const body = [x.nome || 'cliente', x.numero, ...(step === 2 ? [x.validade] : [])].map((text) => ({ type: 'text', text }));
-  return { name: WA_TEMPLATES[step], language: { code: 'pt_PT' }, components: [{ type: 'body', parameters: body }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] }] };
+  const comps = [{ type: 'body', parameters: body }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] }];
+  // Com botões: cada um leva o número da proposta e a resposta, assinados (ninguém consegue forjar a resposta de outro cliente).
+  if (quote) RESPOSTAS_WA.forEach(([k], i) => comps.push({ type: 'button', sub_type: 'quick_reply', index: String(i + 1), parameters: [{ type: 'payload', payload: payloadWa(quote, k) }] }));
+  return { name: (quote ? WA_BOTOES : WA_TEMPLATES)[step], language: { code: 'pt_PT' }, components: comps };
+}
+
+// Modelos com botões: cria-os a partir dos atuais (mesmo texto e link) e devolve os passos já aprovados pela Meta.
+// Consulta a Meta no máximo de 6 em 6 horas.
+export async function modelosBotoes(store, now = Date.now(), { token = process.env.WHATSAPP_TOKEN, version = process.env.WHATSAPP_API_VERSION || 'v25.0', base = process.env.WHATSAPP_API_BASE || 'https://graph.facebook.com', f = fetch } = {}) {
+  const c = await store.get('wa-modelos-b', { type: 'json' }).catch(() => null);
+  if (c && now - c.at < 6 * 3600e3) return c.ok || {};
+  const api = String(base).replace(/\/+$/, '') + '/' + version + '/' + WABA() + '/message_templates';
+  const h = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  const r = await f(api + '?fields=name,status,category,components&limit=100', { headers: h, signal: AbortSignal.timeout(15000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('modelos ' + r.status + ' ' + String(j?.error?.message || '').slice(0, 120));
+  const list = j.data || [], ok = {}, estado = {};
+  for (const step of [1, 2]) {
+    const novo = list.find((t) => t.name === WA_BOTOES[step]);
+    if (novo) { estado[step] = novo.status; if (novo.status === 'APPROVED') ok[step] = true; continue; }
+    const velho = list.find((t) => t.name === WA_TEMPLATES[step]);
+    if (!velho) continue;
+    const comps = (velho.components || []).filter((x) => x.type !== 'BUTTONS').map((x) => ({ ...x }));
+    const url = ((velho.components || []).find((x) => x.type === 'BUTTONS')?.buttons || []).filter((b) => b.type === 'URL').map((b) => ({ type: 'URL', text: b.text, url: b.url, ...(b.example ? { example: b.example } : {}) }));
+    comps.push({ type: 'BUTTONS', buttons: [...url, ...RESPOSTAS_WA.map(([, text]) => ({ type: 'QUICK_REPLY', text }))] });
+    const p = await f(api, { method: 'POST', headers: h, body: JSON.stringify({ name: WA_BOTOES[step], language: 'pt_PT', category: 'MARKETING', components: comps }), signal: AbortSignal.timeout(15000) });
+    const pj = await p.json().catch(() => ({}));
+    estado[step] = p.ok ? (pj.status || 'PENDING') : 'erro ' + String(pj?.error?.error_user_msg || pj?.error?.message || p.status).slice(0, 160);
+    if (!p.ok) console.error('modelo com botões', WA_BOTOES[step], estado[step]);
+  }
+  await store.setJSON('wa-modelos-b', { at: now, ok, estado });
+  return ok;
 }
 
 // O cliente já tem obra (adjudicou): a obra veio deste orçamento, ou é do mesmo cliente (email, telemóvel ou nome completo)
@@ -155,6 +201,7 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
   });
   const mail = deps.mail || (async (...a) => (await import('./pedido.mjs')).sendEmail(...a));
   const wa = deps.wa || sendWhatsapp, waOn = deps.waOn ?? whatsappOn();
+  const botoes = waOn && (deps.modelos || process.env.WHATSAPP_TOKEN) ? await (deps.modelos || ((s) => modelosBotoes(s, now)))(store).catch((err) => { console.error('lembretes modelos', err?.message); return {}; }) : {};
   const push = deps.push || (async (m) => (await import('./push.mjs')).sendPush(store, m));
   const { rows, events } = await load();
   const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
@@ -182,7 +229,7 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
     if (EMAIL.test(to) && to.length <= 320) { const m = emailText(x.step, v); try { await mail(to, m.subject, m.text, origin, m.label); vias.push('email'); } catch (err) { console.error('lembrete email', err?.code || err?.message); } }
     const tel = waNumber(d.contact);
     if (waOn && tel && !(waPausa[x.step] > now)) {
-      try { await wa(tel, waTemplate(x.step, v, token)); vias.push('WhatsApp'); }
+      try { await wa(tel, waTemplate(x.step, v, token, botoes[x.step] ? x.quote : 0)); vias.push(botoes[x.step] ? 'WhatsApp com botões' : 'WhatsApp'); }
       catch (err) {
         console.error('lembrete whatsapp', err?.message);
         if (/\b132001\b/.test(String(err?.message))) { waPausa[x.step] = now + 6 * 3600e3; await store.setJSON('wa-modelos-pausa', waPausa).catch(() => {}); }

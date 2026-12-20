@@ -2,7 +2,7 @@
    ficheiros, questionários) fica aqui até ser resolvido — mesmo que a notificação não seja aberta.
    Um ticket por cliente enquanto estiver por resolver. Responder ao cliente daqui (ou na lead) resolve o ticket. */
 const TIC={list:null,err:'',f:'abertos',open:'',txt:{},busy:'',msg:'',at:0};
-const TIC_TIPOS={msg:'Mensagem',novo:'Pedido de novo orçamento',anexo:'Orçamento de outra empresa',detalhes:'Questionário respondido',duvida:'Dúvida na proposta',adjudicar:'Adjudicou',revisao:'Pedido de revisão',pensar:'Vai pensar',mais_tarde:'Fica para mais tarde',rejeitar:'Rejeitou'};
+const TIC_TIPOS={msg:'Mensagem',novo:'Pedido de novo orçamento',anexo:'Orçamento de outra empresa',detalhes:'Questionário respondido',duvida:'Dúvida na proposta',adjudicar:'Adjudicou',avancar:'Quer avançar',revisao:'Pedido de revisão',pensar:'Vai pensar',mais_tarde:'Fica para mais tarde',rejeitar:'Rejeitou'};
 const TIC_COR={revisao:'warn',duvida:'warn',novo:'warn',adjudicar:'pos',rejeitar:'neg'};
 const ticAbertos=()=>(TIC.list||[]).filter(t=>!t.resolvido);
 const ticQuando=t=>{const d=new Date(t),h=d.toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'});const m=(Date.now()-t)/6e4;return m<60*20?ago(t):(new Date().toDateString()===d.toDateString()?'hoje, ':d.toLocaleDateString('pt-PT',{day:'numeric',month:'short'})+', ')+h};

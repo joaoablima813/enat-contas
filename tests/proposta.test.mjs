@@ -106,22 +106,22 @@ test('saving a quote that was open in the app keeps the client\'s newer answer',
  await vm.runInContext("handleQuotes({method:'POST'},'orcamentos/3/lido')",s.q);assert.ok(s.f.tables.quote_events[0].readAt);
 });
 
-test('the company profile shows the contact person, credentials with a number and real free weeks',async()=>{
+test('the company profile shows the contact person, credentials with a number, and never installation dates',async()=>{
  const s=server();s.f.tables.quotes.push({id:5,document:sample});
  await s.store.setJSON('empresa',{contacto:{nome:'João Lima',cargo:'Responsável comercial',telefone:'912 000 111',foto:'abcdefgh12'},credenciais:[{nome:'Técnico certificado em gases fluorados',numero:'Cert. n.º 123'},{nome:'Sem número',numero:''}],anos:'12',semanas:['2099-03-02','2000-01-03'],incluido:['Testes e arranque do sistema']});
  const token=await s.send(5);const html=await (await s.call(token)).text();
  assert.match(html,/João Lima/);assert.match(html,/wa\.me\/351912000111/);assert.match(html,/\/proposta\/[^/]+\/img\/abcdefgh12/);
  assert.match(html,/gases fluorados[\s\S]*Cert\. n\.º 123/);assert.doesNotMatch(html,/Sem número/,'a credential without its number is not shown');
- assert.match(html,/12<\/b><small>anos de experiência/);assert.match(html,/semana de 2 de março/);assert.doesNotMatch(html,/semana de 3 de janeiro/,'past weeks are hidden');
+ assert.match(html,/12<\/b><small>anos de experiência/);assert.doesNotMatch(html,/semana de|Que semana prefere|disponibilidade para instalação/i,'no installation dates for the client');
  assert.match(html,/Testes e arranque do sistema/);assert.match(html,/Conforto o ano inteiro/);
  // Google: the same rating and reviews as the site (synced), without the salesperson's own review.
  await s.store.setJSON('google-opinioes',{at:1,nota:5,total:7,link:'https://maps.google.com/?cid=1',reviews:[{autor:'Sara F.',estrelas:5,texto:'Muito profissionais',quando:'há 1 semana'},{autor:'João Lima',estrelas:5,texto:'Própria',quando:''}]});
  const g=await (await s.call(token)).text();
  assert.match(g,/5,0 ★<\/b><small>no Google \(7 opiniões\)/);assert.match(g,/Muito profissionais/);assert.doesNotMatch(g,/Própria/);
- // The chosen week is kept with the answer; a week that is not offered is ignored.
+ // A week sent by the client is ignored: the date is agreed after awarding.
  let r=await s.call(token,'POST',{kind:'adjudicar',semana:'semana de 2 de março',note:'De manhã'});const j=await r.json();
  assert.match(j.pay,/PT50/,'bank details only after awarding');
- assert.equal(s.f.tables.quote_events.at(-1).note,'Semana preferida: semana de 2 de março · De manhã');
+ assert.equal(s.f.tables.quote_events.at(-1).note,'De manhã');
  await s.call(token,'POST',{kind:'adjudicar',semana:'semana de 9 de março'});assert.equal(s.f.tables.quote_events.at(-1).note,'');
  assert.match(await (await s.call(token)).text(),/PT50/,'the awarded client sees the payment details again');
 });
@@ -167,3 +167,17 @@ test('showing a quote on the client page: a quote that is not linked to a client
  const r1=await s.show(7);assert.equal(r1.status,400,'a quote without a client cannot be shown');
 });
 
+
+test('«Preciso de mais tempo» with a date is accepted, and a WhatsApp button answer is recorded once',async()=>{
+ const s=server();s.f.tables.quotes.push({id:7,document:sample});
+ const token=await s.send(7);
+ const d=new Date(Date.now()+20*864e5).toISOString().slice(0,10);
+ const r=await s.call(token,'POST',{kind:'tempo',ate:d});assert.equal(r.status,200);
+ assert.equal(s.f.tables.quote_events.at(-1).kind,'mais_tarde');assert.match(s.f.tables.quote_events.at(-1).note,/^Volta a falar a partir de \d{2}\/\d{2}\/\d{4}$/);
+ s.c.store=s.store;
+ assert.equal(await vm.runInContext('respostaWhatsapp(store,7,"avancar")',s.c),true);
+ assert.deepEqual([s.f.tables.quote_events.at(-1).kind,s.f.tables.quote_events.at(-1).note],['avancar','Respondeu no WhatsApp: «Quero avançar»']);
+ const n=s.f.tables.quote_events.length;await vm.runInContext('respostaWhatsapp(store,7,"avancar")',s.c);assert.equal(s.f.tables.quote_events.length,n,'a repeated tap is ignored');
+ await vm.runInContext('respostaWhatsapp(store,7,"rejeitar")',s.c);assert.equal(s.f.tables.quotes[0].document.status,'recusado');
+ assert.equal(await vm.runInContext('respostaWhatsapp(store,7,"adjudicar")',s.c),false,'a button never awards the job');
+});

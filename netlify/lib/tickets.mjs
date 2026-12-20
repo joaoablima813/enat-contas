@@ -8,7 +8,7 @@ const KEY = 'tickets', MAX = 400, MAX_ITENS = 60;
 const json = (status, body) => Response.json(body, { status });
 export const TIPOS = {
   msg: 'Mensagem', novo: 'Pedido de novo orçamento', anexo: 'Orçamento de outra empresa', detalhes: 'Questionário respondido',
-  duvida: 'Dúvida na proposta', adjudicar: 'Adjudicou', revisao: 'Pedido de revisão', pensar: 'Vai pensar',
+  duvida: 'Dúvida na proposta', adjudicar: 'Adjudicou', avancar: 'Quer avançar', revisao: 'Pedido de revisão', pensar: 'Vai pensar',
   mais_tarde: 'Fica para mais tarde', rejeitar: 'Rejeitou',
 };
 const read = async (store) => (await store.get(KEY, { type: 'json' }).catch(() => null)) || [];

@@ -16,7 +16,7 @@ import { BASE_CSS, reviewCard } from './page-style.mjs';
 import { getOpinioes, googleFor } from './google-opinioes.mjs';
 
 const G: any = globalThis;
-export const ANSWERS: Record<string, string> = { adjudicar: 'Adjudicado', revisao: 'Pedido de revisão', pensar: 'Vai pensar', mais_tarde: 'Fica para mais tarde', rejeitar: 'Rejeitado' };
+export const ANSWERS: Record<string, string> = { adjudicar: 'Adjudicado', avancar: 'Quer avançar', revisao: 'Pedido de revisão', pensar: 'Vai pensar', mais_tarde: 'Fica para mais tarde', rejeitar: 'Rejeitado' };
 // "Ainda não vou avançar": the reason is required and decides which answer is stored, so the app keeps the same codes.
 export const MOTIVOS: Record<string, [string, string]> = {
   tempo: ['pensar', 'Preciso de mais tempo para decidir'],
@@ -46,7 +46,6 @@ const clientText = (t: unknown) => String(t ?? '').replace(/^S\.? ?Energias\s+/i
 const waNumber = (tel: string) => { const d = String(tel || '').replace(/\D/g, ''); return d.length === 9 ? '351' + d : d; };
 // Bank details are only sent after the client awards the quote (not in the page beforehand).
 const payHtml = (row: any) => { const q = row.document, half = Math.round(G.quoteTotals(q).total * 50) / 100; return `<div class="pay"><b>Dados para pagamento da adjudicação (50%)</b><span>Valor: <b>${esc(eur(half))}</b></span><span>IBAN: <b class="iban">${esc(G.ENAT_IBAN)}</b></span><span>Titular: ${esc(COMPANY.name)} · Referência: ${esc(quoteNumber(row.id, q.date))}</span></div>`; };
-const weeksOf = (e: any) => G.EnatSolucoes.nextWeeks(e?.semanas).map(G.EnatSolucoes.weekLabel);
 
 async function lookup(token: string, store: any) {
   if (!/^[A-Za-z0-9_-]{24}$/.test(token)) return null;
@@ -111,7 +110,7 @@ async function record(req: Request, found: any, store: any) {
   // «Preciso de mais tempo»: o cliente escolhe a data; os lembretes param e nesse dia chega um aviso para voltar a contactar.
   if (kind === 'tempo') {
     const ate = String(b?.ate || ''), t = Date.parse(ate + 'T12:00:00Z'), hoje = Date.now();
-    if (!/^d{4}-d{2}-d{2}$/.test(ate) || !(t > hoje) || t > hoje + 366 * 864e5) return fail(400, 'Escolha a data a partir da qual podemos voltar a falar.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ate) || !(t > hoje) || t > hoje + 366 * 864e5) return fail(400, 'Escolha a data a partir da qual podemos voltar a falar.');
     kind = 'mais_tarde';
     note = ['Volta a falar a partir de ' + day(ate), comment].filter(Boolean).join(' · ');
   }
@@ -124,10 +123,6 @@ async function record(req: Request, found: any, store: any) {
   }
   if (!ANSWERS[kind]) return fail(400, 'Escolha uma resposta.');
   if (kind === 'revisao' && !note) return fail(400, 'Diga-nos o que gostaria de alterar.');
-  if (kind === 'adjudicar') {
-    const semana = String(b?.semana || '');
-    if (semana && (semana === 'A combinar' || weeksOf(await empresaOf(store)).includes(semana))) note = ['Semana preferida: ' + semana, note].filter(Boolean).join(' · ');
-  }
   const doc: any = { ...row.document, status: kind === 'adjudicar' ? 'aceite' : kind === 'rejeitar' ? 'recusado' : 'enviado', clientAt: new Date().toISOString() };
   if (kind === 'adjudicar') {
     const obra = await openObra(store, row).catch((e: any) => { console.error('proposta obra', e?.message); return ''; });
@@ -151,6 +146,28 @@ async function record(req: Request, found: any, store: any) {
   // Aviso no telemóvel, mesmo com a app fechada.
   await push(store, 'Resposta de cliente: ' + ANSWERS[kind], [client, number, note].filter(Boolean).join(' · '), row);
   return Response.json({ ok: true, kind, label: ANSWERS[kind], at: ev?.createdAt, obra: Boolean(doc.obra), note, ...(kind === 'adjudicar' ? { pay: payHtml({ ...row, document: doc }) } : {}) });
+}
+
+// Resposta com um toque nos botões do lembrete por WhatsApp: fica na proposta, como ticket e com aviso no telemóvel.
+// «Quero avançar» não adjudica sozinho (falta confirmar e o pagamento): pede para ligar e confirmar.
+const WA_TXT: Record<string, string> = { avancar: 'Quero avançar', pensar: 'Ainda estou a pensar', rejeitar: 'Não vou avançar' };
+export async function respostaWhatsapp(store: any, quoteId: number, kind: string) {
+  if (!WA_TXT[kind]) return false;
+  const [row] = await db.select().from(quotes).where(eq(quotes.id, quoteId));
+  if (!row) return false;
+  const prev = await lastAnswer(row.id);
+  if (prev?.kind === 'adjudicar') return false;
+  if (prev?.kind === kind && Date.now() - new Date(prev.createdAt).getTime() < 864e5) return true;
+  const note = 'Respondeu no WhatsApp: «' + WA_TXT[kind] + '»', d: any = row.document;
+  const doc: any = { ...d, status: kind === 'rejeitar' ? 'recusado' : 'enviado', clientAt: new Date().toISOString() };
+  await db.update(quotes).set({ document: doc, updatedAt: new Date() }).where(eq(quotes.id, row.id));
+  await db.insert(quoteEvents).values({ quoteId: row.id, kind, note });
+  const p = d.lead ? await store.get('pedido-lead-' + d.lead, { type: 'json' }).catch(() => null) : null;
+  await ticket(store, { row, portal: typeof p?.token === 'string' ? p.token : '' }, kind, note);
+  const client = String(d.client || '').trim() || 'Cliente', number = quoteNumber(row.id, d.date);
+  if (kind === 'avancar') await push(store, 'Cliente quer avançar: ' + client, number + ' · respondeu no WhatsApp. Ligue para confirmar a adjudicação.', row);
+  else await push(store, 'Resposta de cliente: ' + ANSWERS[kind], [client, number, 'respondeu no WhatsApp'].join(' · '), row);
+  return true;
 }
 
 export async function handleProposta(req: Request, token: string, store: any) {
@@ -210,7 +227,8 @@ function body(token: string, row: any, answer: any, others: any[], e: any, views
   const c = e.contacto || {}, person = c.nome || COMPANY.contact, role = c.cargo || COMPANY.role, tel = String(c.telefone || '').trim(), wa = waNumber(tel);
   const img = (id: string) => `/proposta/${esc(token)}/img/${esc(id)}`;
   const waText = encodeURIComponent(`Olá ${person}, tenho uma dúvida sobre a proposta ${number}.`);
-  const weeks: string[] = weeksOf(e);
+  // Sem datas de instalação na página: a data combina-se com o cliente depois de adjudicar.
+  const weeks: string[] = [];
   const gEquip = e.garantiaEquip || '3 anos', gInst = e.garantiaInst || '2 anos';
   const firstName = String(q.client || '').trim().split(/\s+/)[0] || '';
   const current = answer ? `<div class="answer a-${answer.kind}" id="current"><span class="dot"></span><div><b>A sua resposta: ${esc(ANSWERS[answer.kind])}</b><small>${esc(when(answer.createdAt))}${answer.note ? ' · «' + esc(answer.note) + '»' : ''}</small><small>Pode mudar a sua resposta a qualquer momento.</small>${answer.kind === 'adjudicar' ? payHtml(row) : ''}</div></div>` : '<div id="current"></div>';

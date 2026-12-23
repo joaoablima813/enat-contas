@@ -141,6 +141,8 @@ export async function handlePedidoPublic(req, token, sub, store) {
     const now = Date.now(), list = await addMsg(store, token, p, 'c', texto, now);
     await bump(store, token, now);
     await ticket(store, p, 'msg', texto, now);
+    // O cliente escreveu na página: os lembretes automáticos das propostas dele param (a mensagem já está nos Tickets).
+    if (p.lead) try { await (await import('./lembretes.mjs')).pararLembretes(store, [{ lead: p.lead, at: now, via: 'mensagem na página', texto, ticket: false }]); } catch (e) { console.error('parar lembretes', e?.message); }
     await notify(store, { title: 'Mensagem de ' + (p.nome || 'cliente'), body: texto.slice(0, 140), tag: 'chat-' + p.lead, data: { lead: p.lead } });
     return json(200, { msgs: pubMsgs(list) });
   }

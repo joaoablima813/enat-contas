@@ -3,6 +3,7 @@
 // POST: estados das mensagens enviadas e mensagens recebidas. As conversas continuam na app WhatsApp Business do telemóvel;
 // aqui registam-se as falhas de envio dos lembretes e as respostas com um toque aos botões dos lembretes
 // («Quero avançar», «Ainda estou a pensar», «Não vou avançar»), que só contam com o código assinado da proposta.
+// Qualquer outra mensagem de um cliente com propostas à espera de resposta pára os lembretes dele e vai para os Tickets.
 import { timingSafeEqual } from 'node:crypto';
 
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -24,6 +25,19 @@ export default async (req) => {
       const toques = [];
       for (const e of b?.entry || []) for (const c of e?.changes || []) for (const m of c?.value?.messages || [])
         if (m?.type === 'button' && m.button?.payload) toques.push(m.button.payload);
+      // Mensagens escritas (ou áudio, foto, documento…) — as reações a uma mensagem não contam.
+      const escritas = [];
+      for (const e of b?.entry || []) for (const c of e?.changes || []) for (const m of c?.value?.messages || []) {
+        if (!m?.from || ['button', 'reaction', 'system', 'unsupported'].includes(m.type)) continue;
+        const nome = (c.value.contacts || []).find((x) => x?.wa_id === m.from)?.profile?.name || '';
+        const texto = m.type === 'text' ? m.text?.body : m.type === 'interactive' ? (m.interactive?.button_reply?.title || m.interactive?.list_reply?.title) : (m[m.type]?.caption || '[' + ({ audio: 'áudio', image: 'foto', video: 'vídeo', document: 'documento', location: 'localização', sticker: 'autocolante', contacts: 'contacto' }[m.type] || m.type) + ']');
+        escritas.push({ tel: m.from, at: Number(m.timestamp) * 1000 || Date.now(), via: 'WhatsApp', texto: String(texto || '').slice(0, 1500), nome });
+      }
+      if (escritas.length) {
+        const { pararLembretes } = await import('../lib/lembretes.mjs');
+        const { getStore } = await import('@netlify/blobs');
+        await pararLembretes(getStore({ name: 'enat', consistency: 'strong' }), escritas.slice(0, 5)).catch((x) => console.error('whatsapp parar lembretes', x?.message));
+      }
       if (toques.length) {
         const { lerPayloadWa } = await import('../lib/lembretes.mjs');
         const { getStore } = await import('@netlify/blobs');

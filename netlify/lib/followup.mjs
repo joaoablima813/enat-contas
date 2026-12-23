@@ -6,7 +6,7 @@ import { sendPush, TZ } from './push.mjs';
 import { temObra } from './lembretes.mjs';
 
 const H = 3600e3, D = 24 * H;
-const ANSWERS = ['adjudicar', 'avancar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou'];
+const ANSWERS = ['adjudicar', 'avancar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou', 'contactou']; // contactou: escreveu por WhatsApp/email (está nos Tickets)
 const number = (q) => 'ORC ' + (String(q.date || '').slice(0, 4) || '') + '/' + String(q.id).padStart(4, '0');
 const days = (ms) => Math.floor(ms / D);
 

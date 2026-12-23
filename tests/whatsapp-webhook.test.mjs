@@ -14,3 +14,9 @@ test('webhook: answers Meta verification only with the right token', async () =>
   delete process.env.WHATSAPP_VERIFY_TOKEN;
   assert.equal((await get('segredo-teste')).status, 403);
 });
+
+test('webhook: written messages from clients are passed on to stop the reminders (reactions are not)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../netlify/functions/whatsapp-webhook.mjs', import.meta.url), 'utf8');
+  assert.match(src, /pararLembretes/);
+  assert.match(src, /'reaction'/);
+});

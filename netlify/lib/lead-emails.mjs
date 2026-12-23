@@ -93,3 +93,59 @@ export async function handleEmailAnexo(req) {
   } catch (e) { console.error('anexo email', e?.code || e?.message); return Response.json({ error: 'Não foi possível abrir o anexo.' }, { status: 502 }); }
   finally { await client.logout().catch(() => client.close()); }
 }
+
+// Respostas dos clientes por email: quem tem propostas à espera de resposta e escreve para pontedelima@enat.pt deixa de
+// receber lembretes (pararLembretes) e a mensagem vai para os Tickets. Vê só a Caixa de Entrada, só os emails novos
+// desde a última vez (na primeira, os dos últimos 14 dias), no máximo de 30 em 30 minutos, das 9h às 21h,
+// e só se houver propostas à espera (sem elas nem liga ao servidor de email). Ignora respostas automáticas (férias, ausência).
+const AUTO_RE = /(resposta autom|automatic reply|auto.?reply|out of (the )?office|ausente|fora do escrit|f[ée]rias|undeliver|delivery (status|failure)|não entregue)/i;
+export const respostaAutomatica = (assunto, headers) => {
+  const h = (k) => String(headers?.get?.(k) ?? headers?.[k] ?? '').toLowerCase();
+  return AUTO_RE.test(String(assunto || '')) || (h('auto-submitted') && h('auto-submitted') !== 'no') || Boolean(h('x-autoreply') || h('x-autorespond')) || /auto_reply|bulk|junk/.test(h('precedence'));
+};
+export async function verRespostasEmail(store, now = Date.now(), deps = {}) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  if (!deps.force && (h < 9 || h >= 21)) return { skipped: 'hora' };
+  if (!process.env.SMTP_PASSWORD && !deps.imap) return { skipped: 'smtp' };
+  const KEY = 'emails-respostas', st = (await store.get(KEY, { type: 'json' }).catch(() => null)) || {};
+  if (!deps.force && st.t && now - st.t < 30 * 60e3) return { skipped: 'recent' };
+  const L = await import('./lembretes.mjs');
+  const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
+  const { rows, events } = await (deps.load || L.carregarPropostas)(now);
+  const espera = L.emEspera(rows, events, state.leads || [], now, state.obras || []);
+  const emails = new Set(espera.map((x) => String(x.doc.email || '').trim().toLowerCase()).filter(okEmail));
+  if (!emails.size) { await store.setJSON(KEY, { ...st, t: now }); return { skipped: 'sem propostas' }; }
+  const { ImapFlow } = deps.imap || await import('imapflow');
+  const { simpleParser } = await import('mailparser');
+  const port = Number(process.env.IMAP_PORT || 993);
+  const client = new ImapFlow({ host: process.env.IMAP_HOST || process.env.SMTP_HOST || 'mail.enat.pt', port, secure: port === 993, auth: { user: process.env.SMTP_USER || 'pontedelima@enat.pt', pass: process.env.SMTP_PASSWORD }, logger: false, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 25000 });
+  await client.connect();
+  const msgs = [];
+  let uidNext = st.uid || 0, validity = st.validity;
+  try {
+    const lock = await client.getMailboxLock('INBOX');
+    try {
+      const mb = client.mailbox || {};
+      const v = String(mb.uidValidity ?? '');
+      const novo = !st.uid || v !== String(st.validity);
+      const uids = (await client.search(novo ? { since: new Date(now - 14 * 864e5) } : { uid: (st.uid + 1) + ':*' }, { uid: true })) || [];
+      const lista = uids.filter((u) => novo || u > st.uid).slice(-200);
+      if (novo) uidNext = Math.max(0, Number(mb.uidNext || 1) - 1);
+      if (lista.length) for await (const m of client.fetch(lista, { envelope: true, internalDate: true, headers: ['auto-submitted', 'x-autoreply', 'x-autorespond', 'precedence'] }, { uid: true })) {
+        uidNext = Math.max(uidNext, m.uid);
+        const de = String(m.envelope?.from?.[0]?.address || '').toLowerCase();
+        if (!emails.has(de)) continue;
+        const headers = new Map(String(m.headers || '').split(/\r?\n(?![ \t])/).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()]; }).filter(([k]) => k));
+        if (respostaAutomatica(m.envelope?.subject, headers)) continue;
+        const one = await client.fetchOne(String(m.uid), { source: true }, { uid: true });
+        const p = one?.source ? await simpleParser(one.source) : {};
+        const texto = limparTexto(p.text || (p.html ? (await import('./extratos.mjs')).htmlTexto(p.html) : ''));
+        msgs.push({ email: de, at: (m.internalDate || p.date || new Date(now)).getTime(), via: 'email', texto: (m.envelope?.subject ? '«' + m.envelope.subject + '» ' : '') + texto.slice(0, 1500) });
+      }
+      validity = v;
+    } finally { lock.release(); }
+  } finally { await client.logout().catch(() => client.close()); }
+  const r = msgs.length ? await L.pararLembretes(store, msgs, { now, load: async () => ({ rows, events }), ...(deps.record ? { record: deps.record } : {}), ...(deps.ticket ? { ticket: deps.ticket } : {}) }) : { parados: 0 };
+  await store.setJSON(KEY, { t: now, uid: uidNext, validity });
+  return { emails: msgs.length, ...r };
+}

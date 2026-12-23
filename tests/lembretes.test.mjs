@@ -157,3 +157,35 @@ test('an answer by WhatsApp button stops the reminders', () => {
   const events = [{ quoteId: 1, kind: 'enviado', at: at(4.5) }, { quoteId: 1, kind: 'avancar', at: at(1) }];
   assert.equal(due(rows, events, [], now).length, 0);
 });
+
+test('any message from the client (WhatsApp, email, page) stops the reminders and opens one ticket', async () => {
+  const { pararLembretes, doCliente, emEspera } = await import('../netlify/lib/lembretes.mjs');
+  const rows = [
+    { id: 1, document: doc() },                                                        // Ana: email + telemóvel
+    { id: 2, document: doc({ date: '2026-11-18' }) },                                  // Ana: segundo orçamento
+    { id: 3, document: doc({ client: 'Rui Sá', email: 'rui@x.pt', contact: '933 111 222', lead: 'L3' }) },
+    { id: 4, document: doc({ client: 'Eva', email: 'eva@x.pt', contact: '' }) },       // enviado depois da mensagem
+  ];
+  const events = [
+    { quoteId: 1, kind: 'enviado', at: at(5) }, { quoteId: 2, kind: 'enviado', at: at(3) },
+    { quoteId: 3, kind: 'enviado', at: at(5) }, { quoteId: 4, kind: 'enviado', at: at(1) },
+  ];
+  const esp = emEspera(rows, events, [], now);
+  assert.deepEqual(doCliente(esp, { tel: '351912345678' }).map((x) => x.id), [1, 2]);
+  assert.deepEqual(doCliente(esp, { email: 'EVA@x.pt', at: now - 2 * D }).map((x) => x.id), []); // escreveu antes do envio
+  assert.deepEqual(doCliente(esp, { lead: 'L3' }).map((x) => x.id), [3]);
+  const store = { get: async () => ({}) }, rec = [], tickets = [];
+  const r = await pararLembretes(store, [
+    { tel: '351912345678', at: now, via: 'WhatsApp', texto: 'Não estou interessado, obrigado' },
+    { tel: '351912345678', at: now, via: 'WhatsApp', texto: 'segunda mensagem' },
+    { email: 'rui@x.pt', at: now, via: 'email', texto: 'Já fiz noutro lado' },
+    { tel: '351999999999', at: now, via: 'WhatsApp', texto: 'outra pessoa' },
+  ], { now, load: async () => ({ rows, events }), record: async (q, note) => rec.push([q, note]), ticket: async (x) => tickets.push(x) });
+  assert.equal(r.parados, 3);
+  assert.deepEqual(rec.map((x) => x[0]), [1, 2, 3]);
+  assert.match(rec[0][1], /respondeu por WhatsApp · lembretes automáticos parados/);
+  assert.deepEqual(tickets.map((t) => [t.cliente, t.texto]), [['Ana Silva', 'WhatsApp: Não estou interessado, obrigado'], ['Rui Sá', 'Email: Já fiz noutro lado']]);
+  // Com o evento registado, os lembretes deixam de ser devidos.
+  const ev2 = [...events, ...rec.map(([quoteId, note]) => ({ quoteId, kind: 'contactou', note, at: new Date(now).toISOString() }))];
+  assert.deepEqual(due(rows, ev2, [], now + 6 * D).map((x) => x.quote), [4]);
+});

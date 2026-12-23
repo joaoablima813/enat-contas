@@ -3,6 +3,8 @@
 // - 10 dias depois: último lembrete, com a data de validade.
 // Param quando o cliente responde (qualquer decisão ou «Tenho dúvidas»), quando a proposta expira, é aceite/recusada
 // na app, a lead passa a «Ganho» ou «Perdido», ou o cliente já tem obra (mesmo criada à mão). Enviados das 10h às 19h (hora de Lisboa), de segunda a sábado.
+// Qualquer mensagem do cliente depois do envio (WhatsApp escrito, email ou mensagem na página) também os pára: a conversa
+// passa a ser com a ENAT (evento «contactou», ver pararLembretes). A mensagem fica nos Tickets.
 // «Preciso de mais tempo» com uma data: nesse dia chega um aviso ao telemóvel para voltar a contactar.
 // O WhatsApp automático usa a WhatsApp Cloud API da Meta (WHATSAPP_TOKEN e WHATSAPP_PHONE_ID); sem ela só segue o email.
 // Botões de resposta rápida (modelos «_b»): o cliente responde com um toque no WhatsApp; a resposta chega ao webhook
@@ -14,6 +16,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 const D = 864e5;
 const ANSWERS = ['adjudicar', 'avancar', 'revisao', 'pensar', 'mais_tarde', 'rejeitar', 'trocou', 'duvida'];
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+// Também param os lembretes: o cliente escreveu por WhatsApp, email ou na página (não conta como resposta à proposta).
+const PARAM = [...ANSWERS, 'contactou'];
 export const STEPS = [{ step: 1, days: 4 }, { step: 2, days: 10 }];
 export const WA_TEMPLATES = { 1: 'enat_lembrete_4_dias', 2: 'enat_lembrete_10_dias' };
 export const WA_BOTOES = { 1: 'enat_lembrete_4_dias_b', 2: 'enat_lembrete_10_dias_b' };
@@ -98,8 +102,8 @@ export function temObra(quoteId, d, obras = [], t0 = Date.now()) {
   });
 }
 
-// rows: [{id, document}], events: [{quoteId, kind, at, note}], leads: estado.leads, obras: estado.obras. Devolve os lembretes devidos.
-export function due(rows, events, leads = [], now = Date.now(), obras = []) {
+// Propostas enviadas que ainda esperam resposta (os lembretes podem seguir): [{id, doc, t0, after}].
+export function emEspera(rows, events, leads = [], now = Date.now(), obras = []) {
   const by = new Map(), stage = new Map(leads.map((l) => [l.id, l.stage]));
   for (const e of events) { if (!by.has(e.quoteId)) by.set(e.quoteId, []); by.get(e.quoteId).push(e); }
   const today = new Date(now).toISOString().slice(0, 10), out = [];
@@ -109,15 +113,55 @@ export function due(rows, events, leads = [], now = Date.now(), obras = []) {
     if (!sent || !['enviado', 'rascunho', undefined].includes(d.status)) continue;
     if (d.lead && ['ganho', 'perdido'].includes(stage.get(d.lead))) continue;
     const t0 = new Date(sent.at).getTime(), after = ev.filter((e) => new Date(e.at).getTime() >= t0);
-    if (after.some((e) => ANSWERS.includes(e.kind)) || today > expires(d) || temObra(r.id, d, obras, t0)) continue;
+    if (after.some((e) => PARAM.includes(e.kind)) || today > expires(d) || temObra(r.id, d, obras, t0)) continue;
+    out.push({ id: r.id, doc: d, t0, after });
+  }
+  return out;
+}
+
+// rows: [{id, document}], events: [{quoteId, kind, at, note}], leads: estado.leads, obras: estado.obras. Devolve os lembretes devidos.
+export function due(rows, events, leads = [], now = Date.now(), obras = []) {
+  const out = [];
+  for (const { id, doc: d, t0, after } of emEspera(rows, events, leads, now, obras)) {
     const done = new Set(after.filter((e) => e.kind === 'lembrete').map((e) => Number(String(e.note).match(/^Lembrete (\d)/)?.[1])));
     // Só o mais recente em falta: se o de 4 dias falhou e já passaram 10, segue apenas o de 10 (até a proposta expirar).
     const s = [...STEPS].reverse().find((s) => now - t0 >= s.days * D);
     if (!s || done.has(s.step) || (s.step === 1 && now - t0 > 9 * D)) continue;
-    out.push({ quote: r.id, step: s.step, key: r.id + '|' + t0 + '|' + s.step, doc: d });
+    out.push({ quote: id, step: s.step, key: id + '|' + t0 + '|' + s.step, doc: d });
   }
   return out;
 }
+
+// O cliente escreveu (WhatsApp, email ou página): as propostas dele à espera de resposta, enviadas antes da mensagem.
+// quem: {email, tel, lead, at}. Liga pelo email, pelo telemóvel (últimos 9 dígitos) ou pela lead.
+export function doCliente(espera, quem) {
+  const email = String(quem.email || '').trim().toLowerCase(), tel = tel9(quem.tel), at = quem.at || Date.now();
+  return espera.filter(({ doc: d, t0 }) => t0 <= at && (
+    (email && String(d.email || '').trim().toLowerCase() === email) || (tel && tel9(d.contact) === tel) || (quem.lead && d.lead === quem.lead)));
+}
+
+// Regista «contactou» nessas propostas (os lembretes param) e abre um ticket com a mensagem (um por cliente).
+// msgs: [{email|tel|lead, at, via, texto, ticket}] — ticket:false quando a mensagem já ficou nos Tickets (mensagens da página).
+export async function pararLembretes(store, msgs, deps = {}) {
+  if (!msgs.length) return { parados: 0 };
+  const now = deps.now || Date.now();
+  const { rows, events } = await (deps.load || carregarPropostas)(now);
+  const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
+  const record = deps.record || registar('contactou');
+  const add = deps.ticket || (async (x) => (await import('./tickets.mjs')).addTicket(store, x));
+  let espera = emEspera(rows, events, state.leads || [], now, state.obras || []), n = 0;
+  for (const m of msgs) {
+    const lista = doCliente(espera, m);
+    if (!lista.length) continue;
+    for (const x of lista) { await record(x.id, 'O cliente respondeu por ' + m.via + ' · lembretes automáticos parados').catch((e) => console.error('parar lembretes', e?.message)); n++; }
+    const ids = new Set(lista.map((x) => x.id));
+    espera = espera.filter((x) => !ids.has(x.id));
+    const x = lista.at(-1), d = x.doc;
+    if (m.ticket !== false) await add({ cliente: String(d.client || '').trim() || m.nome || 'Cliente', lead: d.lead || '', quote: x.id, numero: number({ id: x.id, date: d.date }), tipo: 'msg', texto: (m.via[0].toUpperCase() + m.via.slice(1)) + ': ' + String(m.texto || '').trim(), at: m.at });
+  }
+  return { parados: n };
+}
+
 // «Preciso de mais tempo»: data pedida pelo cliente, na nota da resposta.
 export function pausas(events, rows, now = Date.now()) {
   const today = new Date(now).toISOString().slice(0, 10), name = new Map(rows.map((r) => [r.id, r])), last = new Map();
@@ -173,6 +217,23 @@ async function linkOf(store, r, cache = {}) {
   return t;
 }
 
+// Propostas e eventos dos últimos 40 dias (base de dados).
+export async function carregarPropostas(now = Date.now()) {
+  const { db } = await import('../../db/index.js');
+  const { quotes, quoteEvents } = await import('../../db/schema.js');
+  const { gte } = await import('drizzle-orm');
+  const [rows, events] = await Promise.all([
+    db.select({ id: quotes.id, document: quotes.document }).from(quotes).where(gte(quotes.updatedAt, new Date(now - 40 * D))),
+    db.select({ quoteId: quoteEvents.quoteId, kind: quoteEvents.kind, at: quoteEvents.createdAt, note: quoteEvents.note }).from(quoteEvents).where(gte(quoteEvents.createdAt, new Date(now - 40 * D))).orderBy(quoteEvents.id),
+  ]);
+  return { rows, events };
+}
+const registar = (kind) => async (quoteId, note) => {
+  const { db } = await import('../../db/index.js');
+  const { quoteEvents } = await import('../../db/schema.js');
+  await db.insert(quoteEvents).values({ quoteId, kind, note });
+};
+
 const local = (now) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(now).map((x) => [x.type, x.value])); return { h: Number(p.hour), dow: p.weekday }; };
 
 // Chamado pela função agendada; no máximo a cada 15 minutos.
@@ -184,26 +245,13 @@ export async function runLembretes(store, now = Date.now(), deps = {}) {
   const last = await store.get('lembretes-ultimo', { type: 'json' }).catch(() => null);
   if (!deps.force && last && now - last.t < 15 * 60e3) return { skipped: 'recent' };
   await store.setJSON('lembretes-ultimo', { t: now });
-  const load = deps.load || (async () => {
-    const { db } = await import('../../db/index.js');
-    const { quotes, quoteEvents } = await import('../../db/schema.js');
-    const { gte } = await import('drizzle-orm');
-    const [rows, events] = await Promise.all([
-      db.select({ id: quotes.id, document: quotes.document }).from(quotes).where(gte(quotes.updatedAt, new Date(now - 40 * D))),
-      db.select({ quoteId: quoteEvents.quoteId, kind: quoteEvents.kind, at: quoteEvents.createdAt, note: quoteEvents.note }).from(quoteEvents).where(gte(quoteEvents.createdAt, new Date(now - 40 * D))).orderBy(quoteEvents.id),
-    ]);
-    return { rows, events };
-  });
-  const record = deps.record || (async (quoteId, note) => {
-    const { db } = await import('../../db/index.js');
-    const { quoteEvents } = await import('../../db/schema.js');
-    await db.insert(quoteEvents).values({ quoteId, kind: 'lembrete', note });
-  });
+  const load = deps.load || carregarPropostas;
+  const record = deps.record || registar('lembrete');
   const mail = deps.mail || (async (...a) => (await import('./pedido.mjs')).sendEmail(...a));
   const wa = deps.wa || sendWhatsapp, waOn = deps.waOn ?? whatsappOn();
   const botoes = waOn && (deps.modelos || process.env.WHATSAPP_TOKEN) ? await (deps.modelos || ((s) => modelosBotoes(s, now)))(store).catch((err) => { console.error('lembretes modelos', err?.message); return {}; }) : {};
   const push = deps.push || (async (m) => (await import('./push.mjs')).sendPush(store, m));
-  const { rows, events } = await load();
+  const { rows, events } = await load(now);
   const state = (await store.get('estado', { type: 'json' }).catch(() => null)) || {};
   const sent = (await store.get('lembretes-enviados', { type: 'json' }).catch(() => null)) || {};
   const todo = due(rows, events, state.leads || [], now, state.obras || []).filter((x) => !sent[x.key]).slice(0, 10);

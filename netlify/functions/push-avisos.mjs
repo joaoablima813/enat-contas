@@ -17,6 +17,9 @@ export default async () => {
   // Lembretes ao cliente (email e WhatsApp) aos 4 e 10 dias sem resposta.
   try { const r = await runLembretes(store); if (r.sent || r.avisos) console.log('lembretes', r); }
   catch (e) { console.error('lembretes falhou', e?.message || e); }
+  // Respostas dos clientes por email (de 30 em 30 minutos, só com propostas à espera): param os lembretes e vão para os Tickets.
+  try { const { verRespostasEmail } = await import('../lib/lead-emails.mjs'); const r = await verRespostasEmail(store); if (r.parados) console.log('respostas por email', r); }
+  catch (e) { console.error('respostas por email', e?.code || e?.message || e); }
   // Questionário enviado automaticamente por email às leads novas.
   try { const n = await limparAnexos(store); if (n) console.log('orçamentos de outras empresas apagados', n); } catch (e) { console.error('limpeza anexos', e?.message); }
   // Opiniões do Google para o site (uma vez por dia).

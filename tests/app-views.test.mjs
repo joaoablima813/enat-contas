@@ -655,3 +655,17 @@ test('labor: technician field with the usual names (or any other), saved on the 
  assert.match(d,/Rui &lt;Eletricista>/);assert.match(d,/Sem técnico indicado/);
  assert.match(run("txRow(S.tx.find(x=>x.id==='m1'))"),/Diogo Cunha · Geral/);
 });
+
+test('lead origin: chosen in the lead or detected from the site, counted per channel',()=>{
+ const {run}=app({...state,leads:[
+  {id:'l1',name:'Ana',stage:'ganho',canal:'Indicação de cliente',indicadoPor:'Rui Sousa',date:new Date().toISOString().slice(0,10),solutions:[]},
+  {id:'l2',name:'Bia',stage:'nova',src:'site',via:'folheto',date:new Date().toISOString().slice(0,10),solutions:[]},
+  {id:'l3',name:'Carla',stage:'ganho',src:'site',via:'Google Ads',date:new Date().toISOString().slice(0,10),solutions:[]},
+  {id:'l4',name:'Duarte',stage:'contacto',date:new Date().toISOString().slice(0,10),solutions:[]}]});
+ assert.equal(run("leadCanal(S.leads[1])"),'Vizinho (folheto)');assert.equal(run("leadCanal(S.leads[2])"),'Google Ads');assert.equal(run("leadCanal(S.leads[3])"),'');
+ assert.match(run('vLeads()'),/data-id="origem">Origem</);
+ const o=run("V.lt='origem';vLeads()");
+ assert.match(o,/De onde vêm os clientes/);assert.match(o,/Vizinho \(folheto\)/);assert.match(o,/Sem origem/);assert.doesNotMatch(o,/50 €|Prémio/);assert.match(o,/<td><b>Indicação de cliente<\/b>/);
+ run("V.lt='';leadOpen('l2')");const ed=run('vLeads()');assert.match(ed,/De onde veio este cliente\?/);assert.match(ed,/Detetado automaticamente: <b>Vizinho \(folheto\)/);
+ run("leadDraft.canal='Parceiro'");assert.match(run('vLeads()'),/Nome do parceiro/);
+});

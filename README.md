@@ -27,6 +27,10 @@ No telemóvel: abra o link e use "Adicionar ao ecrã principal"; o ícone é o l
 - **Relatórios:** mês, trimestre ou ano, com recebido, custos, resultado, margem e estimativa de IVA, mais gráficos dos últimos 12 meses, custos por categoria e lucro por obra. **Pacote para o contabilista:** um ZIP com o Excel do período (faturas, mão de obra, recebimentos, despesas e resumo de IVA) e os anexos originais das faturas, na pasta `Faturas`.
 - **Definições:** sincronização, cópias de segurança, Excel, dispositivos, terminar sessão e **Apagar todos os dados** (pede para escrever APAGAR e faz antes uma cópia).
 
+## Origem das leads
+- **De onde veio este cliente?** Cada lead tem um canal (Google, Google Ads, Instagram / Facebook, Site, Indicação de cliente, Vizinho (folheto), Parceiro, Cliente antigo, Emigrante, Feira / evento, Carrinha ou telefone, Outro). Nas leads do site é detetado sozinho a partir da visita (`utm_source=folheto`, `emigrantes`, `parceiro`, `feira`, Google Ads, Facebook…); nas do email da campanha fica «Instagram / Facebook». Pode sempre ser corrigido na lead. Com «Indicação de cliente» ou «Parceiro» escreve-se quem indicou.
+- **Leads › Origem:** leads, leads com orçamento, vendas («Ganho / adjudicado») e conversão por canal, nos últimos 30 dias, 3 meses, 12 meses ou desde sempre.
+
 ## Questionário do cliente (link de perguntas)
 Cada lead pode receber um link (`/pedido/…`) com perguntas sobre a casa e a tecnologia pedida, para preparar o orçamento sem visita.
 

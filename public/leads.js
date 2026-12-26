@@ -6,7 +6,7 @@ const LEAD_HOUSES=['Moradia','Apartamento','Moradia antiga','Moradia geminada'];
 // Soluções da lead que correspondem a tipologias dos orçamentos com outro nome; as escritas à mão ficam em Geral / outros.
 const LEAD_TOPIC={'Painéis fotovoltaicos':'UPAC (fotovoltaico)'};
 const LEAD_PV='Painéis fotovoltaicos';
-const LEAD_FIELDS=['name','address','contact','email','coords','rooms','bill','area','notes','value','brand','timing','heating','visitAt','callDay','callAt'];
+const LEAD_FIELDS=['name','address','contact','email','coords','rooms','bill','area','notes','value','brand','timing','heating','visitAt','callDay','callAt','canal','indicadoPor'];
 // Sugestões para os campos do formulário da campanha (pode escrever-se outra resposta).
 const LEAD_HEATING=['Botija de gás','Gás natural','Esquentador','Caldeira a gás','Caldeira a gasóleo','Termoacumulador elétrico','Bomba de calor','Painel solar térmico','Lenha / salamandra'];
 const LEAD_TIMINGS=['O mais rápido possível','Dentro de 1 mês','Dentro de 3 meses','Dentro de 6 meses','Ainda só a pedir valores'];
@@ -46,8 +46,42 @@ const leadCall=c=>c==='atendeu'?'<span class="lead-call pos">Atendeu</span>':c==
 const leadIsNew=l=>l.src==='meta'&&!l.seen&&(l.stage||'nova')==='nova'&&!l.call&&!leadCallsCount(l);
 const leadNews=()=>leadList().filter(leadIsNew);
 // Origem da lead: site (e de onde veio a visita, ex.: Google Ads), email da campanha ou criada na app.
-const leadOrigem=l=>l.src==='site'?'Site'+(l.via&&l.via!=='Direto'?' · '+l.via:''):l.src==='meta'?'Email':'Criada na app';
-const leadOrigemTag=l=>`<span class="lead-src lead-src-${l.src==='site'?(l.via==='Google Ads'?'ads':'site'):l.src==='meta'?'email':'app'}">${esc(leadOrigem(l))}</span>`;
+const leadOrigem=l=>String(l.canal||'').trim()?leadCanal(l):l.src==='site'?'Site'+(l.via&&l.via!=='Direto'?' · '+l.via:''):l.src==='meta'?'Email':'Criada na app';
+const leadOrigemTag=l=>`<span class="lead-src lead-src-${String(l.canal||'').trim()?'canal':l.src==='site'?(l.via==='Google Ads'?'ads':'site'):l.src==='meta'?'email':'app'}">${esc(leadOrigem(l))}</span>`;
+/* Canal: de onde veio o cliente. Escolhido na lead; sem escolha, é deduzido do pedido do site (utm_source / visita)
+   ou do email da campanha. Os folhetos e as campanhas usam utm_source=folheto, emigrantes, parceiro ou feira. */
+const LEAD_CANAIS=['Google (mapa ou pesquisa)','Google Ads','Instagram / Facebook','Site','Indicação de cliente','Vizinho (folheto)','Parceiro','Cliente antigo','Emigrante','Feira / evento','Carrinha ou telefone','Outro'];
+function leadCanalAuto(l){
+ if(l.src==='meta')return'Instagram / Facebook';
+ if(l.src!=='site')return'';
+ const v=String(l.via||'').toLowerCase(),t=v+' '+String(l.campanha||'').toLowerCase();
+ if(/folheto|vizinh|porta/.test(t))return'Vizinho (folheto)';
+ if(/emigra/.test(t))return'Emigrante';
+ if(/parceir/.test(t))return'Parceiro';
+ if(/feira/.test(t))return'Feira / evento';
+ if(v==='google ads')return'Google Ads';
+ if(/facebook|instagram/.test(v))return'Instagram / Facebook';
+ if(/google|gbp|maps|perfil/.test(v))return'Google (mapa ou pesquisa)';
+ return'Site';
+}
+const leadCanal=l=>String(l.canal||'').trim()||leadCanalAuto(l);
+const leadCanalHtml=l=>{const auto=leadCanalAuto(l),c=leadCanal(l),ind=c==='Indicação de cliente'||c==='Parceiro';
+ return`<h2>De onde veio este cliente?</h2><p class="note">${auto&&!l.canal?'Detetado automaticamente: <b>'+esc(auto)+'</b>. Toque noutra opção para corrigir.':'Serve para saber que anúncios e contactos trazem mais vendas (Leads › Origem).'}</p><div class="lead-opts lead-canais">${LEAD_CANAIS.map(k=>leadChoice('canal',k,k,auto===k&&!l.canal?'auto':'')).join('')}</div>${ind?`<div class="q-card">${leadField(c==='Parceiro'?'Nome do parceiro':'Quem indicou (nome do cliente)','indicadoPor','text','maxlength="200" autocomplete="off"')}</div>`:''}`};
+/* Separador «Origem»: leads, orçamentos e vendas por canal num período. */
+const LEAD_PER=[[30,'30 dias'],[90,'3 meses'],[365,'12 meses'],[0,'Desde sempre']];
+const leadComOrc=l=>['orcamento','enviada','ganho'].includes(l.stage)||(l.id&&leadQuotes(l.id).length>0);
+function leadsOrigemHtml(){
+ const per=Number(V.lop??90),desde=per?new Date(Date.now()-per*864e5).toISOString().slice(0,10):'';
+ const all=(S.leads||[]).filter(l=>!desde||(l.date||'')>=desde),by=new Map();
+ for(const l of all){const k=leadCanal(l)||'Sem origem';if(!by.has(k))by.set(k,[]);by.get(k).push(l)}
+ const sum=ls=>({n:ls.length,o:ls.filter(leadComOrc).length,g:ls.filter(l=>l.stage==='ganho').length});
+ const rows=[...by].map(([k,ls])=>({k,...sum(ls)})).sort((a,b)=>b.g-a.g||b.n-a.n),tot=sum(all),max=Math.max(1,...rows.map(r=>r.n));
+ const pc=(a,b)=>b?Math.round(a/b*100)+'\u00a0%':'—';
+ const chips=`<div class="chips">${LEAD_PER.map(([d,t])=>`<button class="${per===d?'on':''}" data-la="lop" data-id="${d}">${t}</button>`).join('')}</div>`;
+ const table=rows.length?`<div class="lead-orig-wrap"><table class="lead-orig"><thead><tr><th>Canal</th><th>Leads</th><th>Com orçamento</th><th>Vendas</th><th>Conversão</th></tr></thead><tbody>${rows.map(r=>`<tr${r.k==='Sem origem'?' class="sem"':''}><td><b>${esc(r.k)}</b><span class="lead-orig-bar" style="width:${Math.round(r.n/max*100)}%"></span></td><td>${r.n}</td><td>${r.o}</td><td><b>${r.g}</b></td><td>${pc(r.g,r.n)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${tot.n}</td><td>${tot.o}</td><td>${tot.g}</td><td>${pc(tot.g,tot.n)}</td></tr></tfoot></table></div>`:'<div class="grp"><div class="empty">Sem leads neste período.</div></div>';
+ const sem=by.get('Sem origem')?.length||0;
+ return`<h2>De onde vêm os clientes</h2>${chips}<p class="note">Conta as leads pela data de entrada. «Vendas» são as leads na fase «Ganho / adjudicado». Ponha mais dinheiro e tempo nos canais com mais vendas.</p>${table}${sem?`<p class="note">${sem} lead${sem>1?'s':''} sem origem. Abra-as e escolha «De onde veio este cliente?» para as contas ficarem certas.</p>`:''}`;
+}
 const LEAD_PAGE=10,LEAD_COL=20;
 function leadRow(l){
  const nova=leadIsNew(l),info=[(l.solutions||[]).join(', '),l.contact].filter(v=>String(v||'').trim()).map(esc).join(' · ');
@@ -119,9 +153,10 @@ function vLeads(){
  if(V.lall)return`<div class="lead-wide"><button class="back" data-la="less">${ic('back')} Leads</button><h1>${V.lall==='novas'?'Leads novas':'Todas as leads'}</h1>${leadSearchBar()}${V.lall==='novas'?'':chips}<div id="llist">${leadsList()}</div></div>`;
   // Separadores: as leads, as conversas com os clientes (página do cliente) e as leads por voltar a ligar.
   const chats=typeof pedChats==='function'?pedChats():[],nMsg=chats.filter(l=>{const n=pedNovo(l.pedido);return n.msg||n.ax}).length,nNo=leadNoFiltered().length,lt=V.lt||'';
-  const seg=`<div class="lead-seg" role="tablist">${[['','Leads',0],['novas','Novas',leadNews().length],['msg','Mensagens',nMsg],['no','Não atendeu',nNo]].map(([k,t,n])=>`<button type="button" role="tab" aria-selected="${lt===k}" class="${lt===k?'on':''}${k==='no'?' seg-no':''}" data-la="lt" data-id="${k}">${t}${n?` <span class="lead-seg-n">${n}</span>`:''}</button>`).join('')}</div>`;
+  const seg=`<div class="lead-seg" role="tablist">${[['','Leads',0],['novas','Novas',leadNews().length],['msg','Mensagens',nMsg],['no','Não atendeu',nNo],['origem','Origem',0]].map(([k,t,n])=>`<button type="button" role="tab" aria-selected="${lt===k}" class="${lt===k?'on':''}${k==='no'?' seg-no':''}" data-la="lt" data-id="${k}">${t}${n?` <span class="lead-seg-n">${n}</span>`:''}</button>`).join('')}</div>`;
   if(lt==='msg')return`<div class="lead-wide lead-main"><div class="lead-head"><h1>Leads</h1>${seg}</div>${typeof pedChatsHtml==='function'?pedChatsHtml():''}</div>`;
   if(lt==='novas')return`<div class="lead-wide lead-main"><div class="lead-head"><h1>Leads</h1>${seg}${leadSearchBar()}</div><div id="llist">${leadsList()}</div></div>`;
+  if(lt==='origem')return`<div class="lead-wide lead-main"><div class="lead-head"><h1>Leads</h1>${seg}</div>${leadsOrigemHtml()}</div>`;
   if(lt==='no')return`<div class="lead-wide lead-main"><div class="lead-head"><h1>Leads</h1>${seg}${leadSearchBar()}</div><div id="lno" class="lead-no lead-no-tab">${leadsNoHtml()}</div></div>`;
   return`<div class="lead-wide lead-main"><div class="lead-head"><h1>Leads</h1>${seg}<button class="btn" data-la="new">Nova lead</button>${leadSearchBar()}${chips}</div><div id="llist">${leadsList()}</div></div>`;
 }
@@ -155,6 +190,7 @@ function leadEditor(){
  return`<button class="back" data-la="close">${ic('back')} Leads</button><h1>${l.id?esc(leadName(l)):'Nova lead'}</h1>${l.id?`<p class="lead-origem">Origem: ${leadOrigemTag(l)}${l.campanha?' <span class="note">campanha «'+esc(l.campanha)+'»</span>':''}</p>`:''}<p class="sub">Nenhum campo é obrigatório. Pode guardar e completar mais tarde.</p>
  ${nova?`<div class="lead-ed lead-email lead-inbox"><h2>Lead nova · ${l.src==='site'?'pedido feito no site':'sincronizada do Outlook'}</h2><p class="note">${l.src==='site'?'Chegou pelo formulário «Pedir orçamento» do site.':'Chegou por email da campanha.'} Ao marcar como recebida, passa para as Leads com a cor normal.</p><button class="btn" data-la="seen">Marcar como recebida</button></div>`:''}
  <div class="lead-ed lead-${esc(l.stage)}"><h2>Fase da lead</h2><div class="lead-opts lead-stages">${Object.entries(LEAD_STAGES).map(([k,t])=>leadChoice('stage',k,t,'lead-'+k)).join('')}</div>${l.stage==='visita'||l.visitAt?`<div class="q-card lead-visit">${leadField('Data e hora da visita','visitAt','datetime-local')}<p class="note">A visita aparece no Calendário.</p></div>`:''}</div>
+ ${leadCanalHtml(l)}
  <h2>Cliente</h2><div class="q-card">${leadField('Nome do cliente','name','text','maxlength="2000" autocomplete="off"')}${leadField('Morada','address','text','maxlength="4000" autocomplete="off"')}${leadField('Contacto','contact','tel','maxlength="2000" inputmode="tel" autocomplete="off"')}${typeof chamadaTel==='function'&&chamadaTel(l.contact)?`<button type="button" class="btn" data-lch="ligar" style="margin:4px 0 10px">📞 Ligar · ${esc(chamadaTel(l.contact))}</button>`:''}${leadField('Email','email','email','maxlength="320" autocomplete="off" placeholder="cliente@exemplo.pt"')}${leadField('Coordenadas (opcional)','coords','text','maxlength="200" autocomplete="off" placeholder="Ex.: 41.7672, -8.5836"')}${maps?`<a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(maps)}" target="_blank" rel="noopener">Abrir no mapa</a>`:''}${leadField('Data','date','date')}</div>
  ${l.id&&typeof pedidoSection==='function'?pedidoSection(l):''}
  <h2>Pedido do cliente</h2><div class="q-card">${leadField('Que sistema usa hoje para aquecer a água?','heating','text','maxlength="2000" list="lead-heating" autocomplete="off" placeholder="Ex.: Botija de gás"')}<datalist id="lead-heating">${LEAD_HEATING.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>${leadField('Quando pretende fazer a instalação?','timing','text','maxlength="2000" list="lead-timing" autocomplete="off" placeholder="Ex.: O mais rápido possível"')}<datalist id="lead-timing">${LEAD_TIMINGS.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
@@ -216,6 +252,7 @@ document.addEventListener('click',async e=>{
  if(a==='new'){leadDraft=leadNew();leadOrig=JSON.stringify(leadDraft);leadMsg='';window.scrollTo?.(0,0)}
  else if(a==='open'){if(!leadOpen(id)){alert('Lead não encontrada.');return}V.tab='leads';V.obra=null;window.scrollTo?.(0,0)}
  else if(a==='filter')V.ls=id;
+ else if(a==='lop')V.lop=Number(id)||0;
  else if(a==='lt'){V.lt=id;V.lchat='';window.scrollTo?.(0,0)}
  else if(a==='all'){V.tab='leads';V.obra=null;V.lall=id;leadDraft=null;window.scrollTo?.(0,0)}
  else if(a==='less'){V.lall='';window.scrollTo?.(0,0)}

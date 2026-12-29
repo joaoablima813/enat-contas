@@ -49,3 +49,10 @@ test('a fatura que só veio como link no email (TOConline) guarda o link para se
   assert.equal(f.find((x) => x.numero === 'FT 2026/491').link, 'https://app25.toconline.pt/public-document/tok');
   assert.equal(f.find((x) => x.numero === 'FT 2026/500').link, undefined, 'com PDF abre o PDF');
 });
+
+test('MA Media (Massivecontrol) entra nos extratos', () => {
+  const docs = { a: { id: 'a', forn: 'mamedia', tipo: 'fatura', numero: 'FT 2026/12', data: '2026-12-01', total: 123, liquida: [], extrato: null } };
+  const c = contas({ docs, emails: {}, manual: {} }).mamedia;
+  assert.equal(c.nome, 'MA Media (Massivecontrol - Unipessoal, Lda)');
+  assert.equal(c.divida, 123);
+});

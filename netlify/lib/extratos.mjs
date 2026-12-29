@@ -13,8 +13,11 @@ export const FORN = [
   { id: 'sanipower', nome: 'Sanipower', re: /sanipower/i },
   { id: 'hipercooling', nome: 'Hipercooling', re: /hiper\s?cooling/i },
   { id: 'tecnilima', nome: 'Tecnilima', re: /tecni\s?-?lima/i },
+  { id: 'mamedia', nome: 'MA Media', full: 'MA Media (Massivecontrol - Unipessoal, Lda)', re: /massive\s?-?control|\bma\s?-?media\b/i, from: 'massivecontrol' },
 ];
 const KEY = 'extratos/estado';
+// Sobe quando se junta um fornecedor: as pastas voltam a ser lidas desde o início (os emails já lidos são saltados).
+const FORN_V = 2;
 const DESDE = new Date('2026-01-01T00:00:00Z');
 const PISTA = /fatura|factura|extrato|conta\s*corrente|recibo|nota\s+de\s+cr[eé]dito|\b(FT|FR|FS|RC|RG|NC|ND)\s*[A-Z0-9]*\s*\d|documento/i;
 const COLEGAS = /mario\.duarte@|s[oó]nia/i;
@@ -68,8 +71,8 @@ async function procurar(store, est, fim) {
       const lock = await c.getMailboxLock(pasta).catch(() => null);
       if (!lock) continue;
       try {
-        const uv = String(c.mailbox.uidValidity), p = est.pastas[pasta]?.uv === uv ? est.pastas[pasta] : { uv, last: 0 };
-        const q = { since: DESDE, or: [...FORN.map((f) => ({ from: f.id })), { from: 'toconline' }, { from: 'mario.duarte' }, { from: 'sonia' }, { from: 'sónia' }, { subject: 'fatura' }, { subject: 'extrato' }, { subject: 'recibo' }, { subject: 'conta corrente' }, ...FORN.map((f) => ({ subject: f.nome })), ...FORN.map((f) => ({ body: f.nome }))] };
+        const uv = String(c.mailbox.uidValidity), p = est.pastas[pasta]?.uv === uv && est.pastas[pasta]?.fv === FORN_V ? est.pastas[pasta] : { uv, last: 0, fv: FORN_V };
+        const q = { since: DESDE, or: [...FORN.map((f) => ({ from: f.from || f.id })), { from: 'toconline' }, { from: 'mario.duarte' }, { from: 'sonia' }, { from: 'sónia' }, { subject: 'fatura' }, { subject: 'extrato' }, { subject: 'recibo' }, { subject: 'conta corrente' }, ...FORN.map((f) => ({ subject: f.nome })), ...FORN.map((f) => ({ body: f.nome }))] };
         if (p.last) q.uid = (p.last + 1) + ':*';
         const uids = ((await c.search(q, { uid: true })) || []).filter((u) => u > p.last).sort((a, b) => a - b);
         for (const uid of uids) {

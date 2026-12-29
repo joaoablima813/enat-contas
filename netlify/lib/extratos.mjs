@@ -191,6 +191,7 @@ async function lerEmail(store, est, m) {
 }
 
 // ---------- 3. Conta corrente ----------
+const linkDoc = (m) => { const l = (m?.links || []).find((l) => String(l.url || '').startsWith('https://') && /download|descarregar|transferir|ver|visualizar|consultar|abrir|pdf|documento|fatura|public-document/i.test((l.txt || '') + ' ' + l.url)); return l ? String(l.url).slice(0, 2000) : ''; };
 export function contas(est) {
   const out = {};
   for (const f of FORN) out[f.id] = { id: f.id, nome: f.full || f.nome, faturas: [], recibos: [], notas: [], extrato: null, emails: [], pago: 0, divida: 0 };
@@ -201,8 +202,10 @@ export function contas(est) {
       // Sem número e com o mesmo valor do saldo de um extrato: é o extrato lido como fatura, não conta.
       if (!d.numero && d.total != null && docs.some((x) => x.forn === d.forn && x.tipo === 'extrato' && x.extrato && Math.abs((Number(x.extrato.saldo) || 0) - d.total) < 0.01)) continue;
       const ja = c.faturas.find((x) => mesmaFatura(x, d)) || (!d.numero && d.total != null && c.faturas.find((x) => !x.numero && x.data === d.data && Math.abs((x.total || 0) - d.total) < 0.01));
-      if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (ja.total == null) ja.total = d.total; continue; }
-      c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo' });
+      // Fatura que só veio como link no email (ex.: TOConline «Consultar documento»): guarda o link para a abrir.
+      const link = d.h ? '' : linkDoc(est.emails?.[d.mid]);
+      if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (!ja.h && !ja.link && link) ja.link = link; if (ja.total == null) ja.total = d.total; continue; }
+      c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo', ...(link ? { link } : {}) });
     } else if (d.tipo === 'recibo') { if (!c.recibos.some((r) => mesmaFatura(r, d))) c.recibos.push(d); }
     else if (d.tipo === 'nota-credito') { if (!c.notas.some((r) => mesmaFatura(r, d))) c.notas.push(d); }
     else if (d.tipo === 'extrato' && d.extrato) { (c.extratos = c.extratos || []).push({ ...d.extrato, h: d.h, nome: d.nome }); if (!c.extrato || String(d.extrato.data) >= String(c.extrato.data)) c.extrato = { ...d.extrato, h: d.h, nome: d.nome }; }

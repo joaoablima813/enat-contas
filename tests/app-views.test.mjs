@@ -669,3 +669,14 @@ test('lead origin: chosen in the lead or detected from the site, counted per cha
  run("V.lt='';leadOpen('l2')");const ed=run('vLeads()');assert.match(ed,/De onde veio este cliente\?/);assert.match(ed,/Detetado automaticamente: <b>Vizinho \(folheto\)/);
  run("leadDraft.canal='Parceiro'");assert.match(run('vLeads()'),/Nome do parceiro/);
 });
+
+test('extratos: tapping an invoice opens it (PDF from the email, supplier link, photo, or the app details)',()=>{
+ const {run}=app(structuredClone(state));
+ run(`S.inv=[{id:'vf',store:'ERGES',number:'FT 1',date:'2026-10-02',tx:'tf',foto:1},{id:'vm',store:'ERGES',number:'FT 2',date:'2026-10-03',tx:'tm'}];S.tx=[...S.tx,{id:'tf',type:'fatura',total:10,base:8.13,iva:1.87,date:'2026-10-02'},{id:'tm',type:'fatura',total:20,base:16.26,iva:3.74,date:'2026-10-03'}]`);
+ const row=f=>run('extFat({id:"erges"},'+JSON.stringify(f)+')');
+ assert.match(row({numero:'FT 9',h:'abc',total:1}),/^<div class="row kv" data-ext="pdf" data-h="abc" role="button"/);
+ assert.match(row({numero:'FT 8',link:'https://app25.toconline.pt/public-document/t',total:1}),/data-ext="link" data-u="https:\/\/app25\.toconline\.pt/);
+ assert.match(row({numero:'FT 1',app:'vf',total:10}),/data-ext="foto" data-id="vf"/);
+ assert.match(row({numero:'FT 2',app:'vm',total:20}),/data-ext="dados" data-id="vm"/,'no photo: opens the invoice details');
+ assert.doesNotMatch(row({numero:'FT 7',total:1}),/Abrir|role="button"/);
+});

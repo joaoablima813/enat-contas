@@ -251,7 +251,9 @@ export function contas(est) {
     }
     // Faturas que o último extrato dava como pendentes, com o estado de hoje (pelos recibos).
     if (c.extrato) c.extrato.pendentes = (c.extrato.pendentes || []).map((p) => { const f = c.faturas.find((x) => mesmaFatura(x, { numero: p.numero, total: p.valor, data: p.data })); return { ...p, pago: !!f?.pago, como: f ? (f.pago ? f.como : 'por pagar') : 'fatura não encontrada nos emails nem na app' }; });
-    const nc = c.notas.reduce((s, n) => s + (Number(n.total) || 0), 0);
+    // Notas de crédito já usadas (abatidas noutro pagamento) ficam marcadas e não descontam outra vez na dívida.
+    for (const n of c.notas) n.usada = !!est.manual?.[c.id + '|' + numKey(n.numero)]?.usada;
+    const nc = c.notas.filter((n) => !n.usada).reduce((s, n) => s + (Number(n.total) || 0), 0);
     c.nc = r2(nc); c.divida = r2(Math.max(0, c.divida - nc)); c.pago = r2(c.pago);
     c.faturas.sort((a, b) => String(b.data).localeCompare(String(a.data)));
     c.emails.sort((a, b) => b.data.localeCompare(a.data)); c.emails = c.emails.slice(0, 40); delete c.extratos;

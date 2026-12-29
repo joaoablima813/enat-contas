@@ -73,3 +73,9 @@ test('um recibo sem lista que paga várias faturas de uma vez (mensalidades) pag
   assert.equal(c.pago, 1808.1);
   assert.equal(c.divida, 110.7, 'por pagar menos a nota de crédito');
 });
+
+test('uma nota de crédito marcada como já usada não desconta outra vez na dívida', () => {
+  const docs = { 1: { id: '1', forn: 'mamedia', tipo: 'fatura', numero: 'FT 2026/273', data: '2026-12-14', total: 602.7, liquida: [], extrato: null }, 2: { id: '2', forn: 'mamedia', tipo: 'nota-credito', numero: 'NC 2026/29', data: '2026-10-29', total: 492, liquida: [], extrato: null } };
+  assert.equal(contas({ docs, emails: {}, manual: {} }).mamedia.divida, 110.7);
+  assert.equal(contas({ docs, emails: {}, manual: { 'mamedia|NC2026/29': { usada: true } } }).mamedia.divida, 602.7);
+});

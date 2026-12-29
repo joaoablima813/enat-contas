@@ -225,8 +225,18 @@ export function contas(est) {
     const manPaga = (x) => (est.manual?.[c.id + '|' + numKey(x.numero)]?.pago ? 1 : 0);
     const porValor = new Map();
     for (const rc of c.recibos.filter((x) => !(x.liquida || []).length && x.total != null).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
-      const f = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9') && Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => manPaga(b) - manPaga(a) || String(a.data).localeCompare(String(b.data)))[0];
-      if (f) porValor.set(f, rc);
+      const livres = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9'));
+      const f = livres.filter((x) => Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => manPaga(b) - manPaga(a) || String(a.data).localeCompare(String(b.data)))[0];
+      if (f) { porValor.set(f, rc); continue; }
+      // Um recibo que paga várias faturas de uma vez (ex.: duas mensalidades): as mais antigas por pagar que somam o valor.
+      let soma = 0;
+      const juntas = [];
+      for (const x of livres.filter((x) => Number(x.total) > 0).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
+        if (soma + Number(x.total) > rc.total + 0.01) break;
+        soma += Number(x.total); juntas.push(x);
+        if (Math.abs(soma - rc.total) <= 0.01) break;
+      }
+      if (juntas.length > 1 && Math.abs(soma - rc.total) <= 0.01) juntas.forEach((x) => porValor.set(x, rc));
     }
     for (const f of c.faturas) {
       const k = numKey(f.numero), man = est.manual?.[c.id + '|' + k];
@@ -241,7 +251,9 @@ export function contas(est) {
     }
     // Faturas que o último extrato dava como pendentes, com o estado de hoje (pelos recibos).
     if (c.extrato) c.extrato.pendentes = (c.extrato.pendentes || []).map((p) => { const f = c.faturas.find((x) => mesmaFatura(x, { numero: p.numero, total: p.valor, data: p.data })); return { ...p, pago: !!f?.pago, como: f ? (f.pago ? f.como : 'por pagar') : 'fatura não encontrada nos emails nem na app' }; });
-    const nc = c.notas.reduce((s, n) => s + (Number(n.total) || 0), 0);
+    // Notas de crédito já usadas (abatidas noutro pagamento) ficam marcadas e não descontam outra vez na dívida.
+    for (const n of c.notas) n.usada = !!est.manual?.[c.id + '|' + numKey(n.numero)]?.usada;
+    const nc = c.notas.filter((n) => !n.usada).reduce((s, n) => s + (Number(n.total) || 0), 0);
     c.nc = r2(nc); c.divida = r2(Math.max(0, c.divida - nc)); c.pago = r2(c.pago);
     c.faturas.sort((a, b) => String(b.data).localeCompare(String(a.data)));
     c.emails.sort((a, b) => b.data.localeCompare(a.data)); c.emails = c.emails.slice(0, 40); delete c.extratos;

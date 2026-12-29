@@ -13,8 +13,12 @@ export const FORN = [
   { id: 'sanipower', nome: 'Sanipower', re: /sanipower/i },
   { id: 'hipercooling', nome: 'Hipercooling', re: /hiper\s?cooling/i },
   { id: 'tecnilima', nome: 'Tecnilima', re: /tecni\s?-?lima/i },
+  // Só os emails da Massivecontrol (faturas). Os avisos de leads da MA Media não são documentos e ficam de fora.
+  { id: 'mamedia', nome: 'Massivecontrol', full: 'Massivecontrol - Unipessoal, Lda (MA Media)', re: /massive\s?-?control/i, from: 'massivecontrol' },
 ];
 const KEY = 'extratos/estado';
+// Sobe quando se junta um fornecedor: as pastas voltam a ser lidas desde o início (os emails já lidos são saltados).
+const FORN_V = 2;
 const DESDE = new Date('2026-01-01T00:00:00Z');
 const PISTA = /fatura|factura|extrato|conta\s*corrente|recibo|nota\s+de\s+cr[eé]dito|\b(FT|FR|FS|RC|RG|NC|ND)\s*[A-Z0-9]*\s*\d|documento/i;
 const COLEGAS = /mario\.duarte@|s[oó]nia/i;
@@ -68,8 +72,8 @@ async function procurar(store, est, fim) {
       const lock = await c.getMailboxLock(pasta).catch(() => null);
       if (!lock) continue;
       try {
-        const uv = String(c.mailbox.uidValidity), p = est.pastas[pasta]?.uv === uv ? est.pastas[pasta] : { uv, last: 0 };
-        const q = { since: DESDE, or: [...FORN.map((f) => ({ from: f.id })), { from: 'toconline' }, { from: 'mario.duarte' }, { from: 'sonia' }, { from: 'sónia' }, { subject: 'fatura' }, { subject: 'extrato' }, { subject: 'recibo' }, { subject: 'conta corrente' }, ...FORN.map((f) => ({ subject: f.nome })), ...FORN.map((f) => ({ body: f.nome }))] };
+        const uv = String(c.mailbox.uidValidity), p = est.pastas[pasta]?.uv === uv && est.pastas[pasta]?.fv === FORN_V ? est.pastas[pasta] : { uv, last: 0, fv: FORN_V };
+        const q = { since: DESDE, or: [...FORN.map((f) => ({ from: f.from || f.id })), { from: 'toconline' }, { from: 'mario.duarte' }, { from: 'sonia' }, { from: 'sónia' }, { subject: 'fatura' }, { subject: 'extrato' }, { subject: 'recibo' }, { subject: 'conta corrente' }, ...FORN.map((f) => ({ subject: f.nome })), ...FORN.map((f) => ({ body: f.nome }))] };
         if (p.last) q.uid = (p.last + 1) + ':*';
         const uids = ((await c.search(q, { uid: true })) || []).filter((u) => u > p.last).sort((a, b) => a - b);
         for (const uid of uids) {
@@ -191,6 +195,7 @@ async function lerEmail(store, est, m) {
 }
 
 // ---------- 3. Conta corrente ----------
+const linkDoc = (m) => { const l = (m?.links || []).find((l) => String(l.url || '').startsWith('https://') && /download|descarregar|transferir|ver|visualizar|consultar|abrir|pdf|documento|fatura|public-document/i.test((l.txt || '') + ' ' + l.url)); return l ? String(l.url).slice(0, 2000) : ''; };
 export function contas(est) {
   const out = {};
   for (const f of FORN) out[f.id] = { id: f.id, nome: f.full || f.nome, faturas: [], recibos: [], notas: [], extrato: null, emails: [], pago: 0, divida: 0 };
@@ -201,8 +206,10 @@ export function contas(est) {
       // Sem número e com o mesmo valor do saldo de um extrato: é o extrato lido como fatura, não conta.
       if (!d.numero && d.total != null && docs.some((x) => x.forn === d.forn && x.tipo === 'extrato' && x.extrato && Math.abs((Number(x.extrato.saldo) || 0) - d.total) < 0.01)) continue;
       const ja = c.faturas.find((x) => mesmaFatura(x, d)) || (!d.numero && d.total != null && c.faturas.find((x) => !x.numero && x.data === d.data && Math.abs((x.total || 0) - d.total) < 0.01));
-      if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (ja.total == null) ja.total = d.total; continue; }
-      c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo' });
+      // Fatura que só veio como link no email (ex.: TOConline «Consultar documento»): guarda o link para a abrir.
+      const link = d.h ? '' : linkDoc(est.emails?.[d.mid]);
+      if (ja) { if (!ja.h && d.h) Object.assign(ja, { h: d.h, nome: d.nome }); if (!ja.h && !ja.link && link) ja.link = link; if (ja.total == null) ja.total = d.total; continue; }
+      c.faturas.push({ numero: d.numero, data: d.data, venc: d.venc, total: d.total, h: d.h, nome: d.nome, de: d.de, fr: d.tipo === 'fatura-recibo', ...(link ? { link } : {}) });
     } else if (d.tipo === 'recibo') { if (!c.recibos.some((r) => mesmaFatura(r, d))) c.recibos.push(d); }
     else if (d.tipo === 'nota-credito') { if (!c.notas.some((r) => mesmaFatura(r, d))) c.notas.push(d); }
     else if (d.tipo === 'extrato' && d.extrato) { (c.extratos = c.extratos || []).push({ ...d.extrato, h: d.h, nome: d.nome }); if (!c.extrato || String(d.extrato.data) >= String(c.extrato.data)) c.extrato = { ...d.extrato, h: d.h, nome: d.nome }; }

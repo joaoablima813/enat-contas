@@ -2,7 +2,7 @@
    (faturas, recibos e extratos, também os reencaminhados pelo Mário Duarte e pela Sónia) e das faturas registadas na app.
    Quando um recibo ou extrato mostra uma fatura paga, a fatura correspondente no separador «Faturas» passa também a paga. */
 const EXT={d:null,err:'',busy:false,open:'',msg:'',at:0,ver:{}};
-const EXT_RE={erges:/\berges\b|507718275|geotermia\s+sol/i,sanitop:/sanitop/i,l3w:/\bl3w\b|\bl3\s?w\b/i,sanipower:/sanipower/i,hipercooling:/hiper\s?cooling/i,tecnilima:/tecni\s?-?lima/i};
+const EXT_RE={erges:/\berges\b|507718275|geotermia\s+sol/i,sanitop:/sanitop/i,l3w:/\bl3w\b|\bl3\s?w\b/i,sanipower:/sanipower/i,hipercooling:/hiper\s?cooling/i,tecnilima:/tecni\s?-?lima/i,mamedia:/massive\s?-?control/i};
 // Mesma fatura: regra igual à do servidor (série, ano e número; sem ano, confirma pelo valor ou pela data).
 const extPartes=(n)=> { const s = String(n || '').toUpperCase().replace(/\s+/g, ''); const m = s.match(/^([A-Z]*)?.*?(?:(\d{4})\/)?0*(\d+)$/) || []; return { s, tipo: (s.match(/^(FT|FR|FS|FA|VD|NC|ND|RC|RG|REC)/) || [])[1] || '', ano: m[2] || (s.match(/(20\d{2})/) || [])[1] || '', n: m[3] || '' }; };
 const extMesma=(a, b) => { const x = extPartes(a.numero), y = extPartes(b.numero); if (!x.n || !y.n) return false; if (x.s === y.s) return true; if (x.n !== y.n) return false;
@@ -80,8 +80,12 @@ function extExtrato(c,e){
  const P=(e.confere?e.pendentes||[]:[]).map(p=>{const f=c.faturas.find(x=>extMesma(x,{numero:p.numero,total:p.valor,data:p.data}));return f?{...p,pago:f.pago,como:f.pago?f.como:'por pagar'}:p});
  return `<div class="row kv"><div class="rt">Extrato de ${esc(fd(e.data))} (só informação)<span>Saldo que o fornecedor indicava nessa data. Não entra na dívida: a dívida é calculada pelas faturas e recibos.</span>${P.map(p=>`<span class="${p.pago?'pos':'neg'}">${esc(p.numero)}${p.valor!=null?' · '+eur(p.valor):''} · ${p.pago?'já paga'+(p.como?' ('+esc(p.como)+')':''):esc(p.como||'por pagar')}</span>`).join('')}</div><div class="rr"><b>${e.saldo==null?'—':eur(e.saldo)}</b>${e.h?`<button class="link" data-ext="pdf" data-h="${e.h}">Abrir</button>`:''}</div></div>`;
 }
+// Tocar na fatura abre-a: o PDF do email, o link do fornecedor (ex.: TOConline) ou a foto/dados da fatura registada na app.
+function extAbreAttr(f){const v=f.app&&(S.inv||[]).find(x=>x.id===f.app);
+ return f.h?`data-ext="pdf" data-h="${f.h}"`:v&&v.foto?`data-ext="foto" data-id="${esc(v.id)}"`:f.link?`data-ext="link" data-u="${esc(f.link)}"`:v?`data-ext="dados" data-id="${esc(v.id)}"`:''}
 function extFat(c,f){
- return `<div class="row kv"><div class="rt">${esc(f.numero)} · ${esc(f.data?fd(f.data):'')}<span class="${f.pago?'pos':'neg'}">${f.pago?'Paga'+(f.pagoEm?' a '+esc(fd(f.pagoEm)):''):'Por pagar'+(f.venc?' · vence a '+esc(fd(f.venc)):'')}${f.como?' · '+esc(f.como):''}</span></div><div class="rr"><b>${f.total==null?'—':eur(f.total)}</b><span style="display:flex;gap:10px;justify-content:flex-end">${f.h?`<button class="link" data-ext="pdf" data-h="${f.h}">Abrir</button>`:f.app?`<button class="link" data-ext="foto" data-id="${esc(f.app)}">Abrir</button>`:''}<button class="link" data-ext="marcar" data-f="${c.id}" data-n="${esc(f.numero)}" data-p="${f.pago?0:1}" data-app="${esc(f.app||'')}">${f.pago?'Por pagar':'Paga'}</button></span></div></div>`;
+ const ab=extAbreAttr(f);
+ return `<div class="row kv"${ab?' '+ab+' role="button" tabindex="0" style="cursor:pointer" title="Ver a fatura"':''}><div class="rt">${esc(f.numero)} · ${esc(f.data?fd(f.data):'')}<span class="${f.pago?'pos':'neg'}">${f.pago?'Paga'+(f.pagoEm?' a '+esc(fd(f.pagoEm)):''):'Por pagar'+(f.venc?' · vence a '+esc(fd(f.venc)):'')}${f.como?' · '+esc(f.como):''}</span></div><div class="rr"><b>${f.total==null?'—':eur(f.total)}</b><span style="display:flex;gap:10px;justify-content:flex-end">${ab?`<button class="link" ${ab}>Abrir</button>`:''}<button class="link" data-ext="marcar" data-f="${c.id}" data-n="${esc(f.numero)}" data-p="${f.pago?0:1}" data-app="${esc(f.app||'')}">${f.pago?'Por pagar':'Paga'}</button></span></div></div>`;
 }
 async function extAbrir(url){
  const w=window.open('','_blank');
@@ -95,6 +99,8 @@ document.addEventListener('click',async e=>{
  if(a==='atualizar'){extAtualizar(false);return}
  if(a==='pdf'){extAbrir('extratos/pdf/'+b.dataset.h);return}
  if(a==='foto'){extAbrir('foto/'+b.dataset.id);return}
+ if(a==='link'){const u=String(b.dataset.u||'');if(u.startsWith('https://'))window.open(u,'_blank','noopener');return}
+ if(a==='dados'){D={kind:'invoice',id:b.dataset.id};sheet();return}
  if(a==='marcar'){const pago=b.dataset.p==='1';
   const v=b.dataset.app&&(S.inv||[]).find(x=>x.id===b.dataset.app);if(v){if(pago){v.pago=1;v.pagoEm=new Date().toISOString().slice(0,10)}else{v.pago=0;delete v.pagoEm}save()}
   try{const r=await API('extratos/marcar',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({forn:b.dataset.f,numero:b.dataset.n,pago})});const j=await r.json();if(r.ok&&j.contas)EXT.d={...EXT.d,contas:j.contas}}catch(err){EXT.msg='Sem ligação: a marcação fica só neste dispositivo.'}

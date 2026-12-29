@@ -41,3 +41,25 @@ test('conta corrente: fatura paga na app conta já como paga; o recibo que chega
   assert.equal(c.faturas.find((f) => f.numero === 'FT 2026/100').pago, false);
   assert.match(c.faturas.find((f) => f.numero === 'FT 2026/101').como, /confirmada pelo recibo RC 2026\/50/);
 });
+
+test('a fatura que só veio como link no email (TOConline) guarda o link para se abrir', () => {
+  const docs = { a: doc('a', 'fatura', 'FT 2026/491', '2026-11-23', 8566.74, { mid: 'm1', h: null, doTexto: true }), b: doc('b', 'fatura', 'FT 2026/500', '2026-11-24', 10, { mid: 'm2', h: 'abc' }) };
+  const emails = { m1: { links: [{ txt: 'Política de privacidade', url: 'https://x.pt/privacidade' }, { txt: 'Consultar documento', url: 'https://app25.toconline.pt/public-document/tok' }] }, m2: { links: [{ txt: 'Consultar documento', url: 'https://y/doc' }] } };
+  const f = contas({ docs, emails, manual: {} }).erges.faturas;
+  assert.equal(f.find((x) => x.numero === 'FT 2026/491').link, 'https://app25.toconline.pt/public-document/tok');
+  assert.equal(f.find((x) => x.numero === 'FT 2026/500').link, undefined, 'com PDF abre o PDF');
+});
+
+test('Massivecontrol entra nos extratos (e os avisos de leads da MA Media não)', () => {
+  const docs = { a: { id: 'a', forn: 'mamedia', tipo: 'fatura', numero: 'FT 2026/12', data: '2026-12-01', total: 123, liquida: [], extrato: null } };
+  const c = contas({ docs, emails: {}, manual: {} }).mamedia;
+  assert.equal(c.nome, 'Massivecontrol - Unipessoal, Lda (MA Media)');
+  assert.equal(c.divida, 123);
+});
+
+test('só os emails da Massivecontrol contam como desse fornecedor', async () => {
+  const { FORN } = await import('../netlify/lib/extratos.mjs');
+  const f = FORN.find((x) => x.id === 'mamedia');
+  assert.ok(f.re.test('MASSIVECONTROL - UNIPESSOAL, LDA'));
+  assert.ok(!f.re.test('MA Media · Nova lead: Maria Sousa'), 'lead notifications are not supplier documents');
+});

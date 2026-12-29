@@ -50,9 +50,16 @@ test('a fatura que só veio como link no email (TOConline) guarda o link para se
   assert.equal(f.find((x) => x.numero === 'FT 2026/500').link, undefined, 'com PDF abre o PDF');
 });
 
-test('MA Media (Massivecontrol) entra nos extratos', () => {
+test('Massivecontrol entra nos extratos (e os avisos de leads da MA Media não)', () => {
   const docs = { a: { id: 'a', forn: 'mamedia', tipo: 'fatura', numero: 'FT 2026/12', data: '2026-12-01', total: 123, liquida: [], extrato: null } };
   const c = contas({ docs, emails: {}, manual: {} }).mamedia;
-  assert.equal(c.nome, 'MA Media (Massivecontrol - Unipessoal, Lda)');
+  assert.equal(c.nome, 'Massivecontrol - Unipessoal, Lda (MA Media)');
   assert.equal(c.divida, 123);
+});
+
+test('só os emails da Massivecontrol contam como desse fornecedor', async () => {
+  const { FORN } = await import('../netlify/lib/extratos.mjs');
+  const f = FORN.find((x) => x.id === 'mamedia');
+  assert.ok(f.re.test('MASSIVECONTROL - UNIPESSOAL, LDA'));
+  assert.ok(!f.re.test('MA Media · Nova lead: Maria Sousa'), 'lead notifications are not supplier documents');
 });

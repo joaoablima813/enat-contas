@@ -13,7 +13,8 @@ export const FORN = [
   { id: 'sanipower', nome: 'Sanipower', re: /sanipower/i },
   { id: 'hipercooling', nome: 'Hipercooling', re: /hiper\s?cooling/i },
   { id: 'tecnilima', nome: 'Tecnilima', re: /tecni\s?-?lima/i },
-  { id: 'mamedia', nome: 'MA Media', full: 'MA Media (Massivecontrol - Unipessoal, Lda)', re: /massive\s?-?control|\bma\s?-?media\b/i, from: 'massivecontrol' },
+  // Só os emails da Massivecontrol (faturas). Os avisos de leads da MA Media não são documentos e ficam de fora.
+  { id: 'mamedia', nome: 'Massivecontrol', full: 'Massivecontrol - Unipessoal, Lda (MA Media)', re: /massive\s?-?control/i, from: 'massivecontrol' },
 ];
 const KEY = 'extratos/estado';
 // Sobe quando se junta um fornecedor: as pastas voltam a ser lidas desde o início (os emails já lidos são saltados).

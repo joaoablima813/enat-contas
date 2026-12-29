@@ -254,12 +254,18 @@ export async function atualizar(store, { orcamento = 22000, reiniciar = false } 
   const fim = Date.now() + orcamento;
   const est = reiniciar ? { v: 1, pastas: {}, emails: {}, docs: {}, manual: (await lerEstado(store)).manual || {} } : await lerEstado(store);
   let r = { novos: 0, completo: true }, lidos = 0, erro = '';
+  // Primeiro lê os emails que ficaram à espera (até meio do tempo), depois procura novos e lê o que sobrar.
+  // Assim uma procura longa (ex.: voltar a ler as pastas desde janeiro) nunca deixa os documentos por ler.
+  const ler = async (ate) => {
+    for (const m of Object.values(est.emails).filter((x) => x.estado === 'pendente').sort((a, b) => a.data.localeCompare(b.data))) {
+      if (Date.now() > ate) break;
+      try { await lerEmail(store, est, m); lidos++; } catch (e) { m.tent = (m.tent || 0) + 1; if (m.tent >= 3) { m.estado = 'erro'; delete m.texto; } console.error('extratos ler', e?.status || e?.message); }
+      await gravar(store, est);
+    }
+  };
+  await ler(fim - orcamento / 2);
   try { r = await procurar(store, est, fim - 8000); } catch (e) { erro = e.code === 'SEM_EMAIL' ? e.message : 'Não foi possível ler a caixa de email.'; console.error('extratos imap', e?.code || e?.message); }
-  for (const m of Object.values(est.emails).filter((x) => x.estado === 'pendente').sort((a, b) => a.data.localeCompare(b.data))) {
-    if (Date.now() > fim - 12000) break;
-    try { await lerEmail(store, est, m); lidos++; } catch (e) { m.tent = (m.tent || 0) + 1; if (m.tent >= 3) { m.estado = 'erro'; delete m.texto; } console.error('extratos ler', e?.status || e?.message); }
-    await gravar(store, est);
-  }
+  await ler(fim - 12000);
   if (!erro) est.ultimaLeitura = Date.now();
   await gravar(store, est);
   const pend = Object.values(est.emails).filter((x) => x.estado === 'pendente').length;

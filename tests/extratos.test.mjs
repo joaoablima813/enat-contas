@@ -63,3 +63,13 @@ test('só os emails da Massivecontrol contam como desse fornecedor', async () =>
   assert.ok(f.re.test('MASSIVECONTROL - UNIPESSOAL, LDA'));
   assert.ok(!f.re.test('MA Media · Nova lead: Maria Sousa'), 'lead notifications are not supplier documents');
 });
+
+test('um recibo sem lista que paga várias faturas de uma vez (mensalidades) paga as mais antigas que somam o valor', () => {
+  const d = (id, tipo, numero, data, total) => ({ id, forn: 'mamedia', tipo, numero, data, total, liquida: [], extrato: null });
+  const docs = [d('1', 'fatura', 'FT 2026/88', '2026-04-27', 602.7), d('2', 'fatura', 'FT 2026/117', '2026-05-27', 602.7), d('3', 'fatura', 'FT 2026/139', '2026-06-29', 602.7),
+    d('4', 'recibo', 'RC 2026/94', '2026-08-01', 602.7), d('5', 'recibo', 'RC 2026/108', '2026-09-06', 1205.4), d('6', 'fatura', 'FT 2026/225', '2026-09-28', 602.7), d('7', 'nota-credito', 'NC 2026/29', '2026-10-29', 492)];
+  const c = contas({ docs: Object.fromEntries(docs.map((x) => [x.id, x])), emails: {}, manual: {} }).mamedia;
+  assert.deepEqual(c.faturas.map((f) => [f.numero, f.pago ? f.como : 'por pagar']), [['FT 2026/225', 'por pagar'], ['FT 2026/139', 'recibo RC 2026/108'], ['FT 2026/117', 'recibo RC 2026/108'], ['FT 2026/88', 'recibo RC 2026/94']]);
+  assert.equal(c.pago, 1808.1);
+  assert.equal(c.divida, 110.7, 'por pagar menos a nota de crédito');
+});

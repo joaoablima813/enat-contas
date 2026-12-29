@@ -225,8 +225,18 @@ export function contas(est) {
     const manPaga = (x) => (est.manual?.[c.id + '|' + numKey(x.numero)]?.pago ? 1 : 0);
     const porValor = new Map();
     for (const rc of c.recibos.filter((x) => !(x.liquida || []).length && x.total != null).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
-      const f = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9') && Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => manPaga(b) - manPaga(a) || String(a.data).localeCompare(String(b.data)))[0];
-      if (f) porValor.set(f, rc);
+      const livres = c.faturas.filter((x) => !porValor.has(x) && !c.recibos.some((y) => (y.liquida || []).some((l) => mesmaFatura({ numero: l.numero, total: l.valor }, x))) && String(x.data || '') <= String(rc.data || '9'));
+      const f = livres.filter((x) => Math.abs((Number(x.total) || 0) - rc.total) <= 0.01).sort((a, b) => manPaga(b) - manPaga(a) || String(a.data).localeCompare(String(b.data)))[0];
+      if (f) { porValor.set(f, rc); continue; }
+      // Um recibo que paga várias faturas de uma vez (ex.: duas mensalidades): as mais antigas por pagar que somam o valor.
+      let soma = 0;
+      const juntas = [];
+      for (const x of livres.filter((x) => Number(x.total) > 0).sort((a, b) => String(a.data).localeCompare(String(b.data)))) {
+        if (soma + Number(x.total) > rc.total + 0.01) break;
+        soma += Number(x.total); juntas.push(x);
+        if (Math.abs(soma - rc.total) <= 0.01) break;
+      }
+      if (juntas.length > 1 && Math.abs(soma - rc.total) <= 0.01) juntas.forEach((x) => porValor.set(x, rc));
     }
     for (const f of c.faturas) {
       const k = numKey(f.numero), man = est.manual?.[c.id + '|' + k];

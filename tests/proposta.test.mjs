@@ -6,6 +6,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import * as portfolio from '../netlify/lib/portfolio.mjs';
 import * as pageStyle from '../netlify/lib/page-style.mjs';
 import * as googleOp from '../netlify/lib/google-opinioes.mjs';
+import * as resumo from '../netlify/lib/resumo-orcamento.mjs';
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const ts=f=>stripTypeScriptTypes(read(f).replace(/^import .*;\n/gm,'').replace(/^export /gm,''));
 const sample={client:'Família Araújo',address:'Rua da Instalação, 12',contact:'912 345 678',email:'a@b.pt',date:new Date().toISOString().slice(0,10),topics:['Ar condicionado'],brand:'LG',margin:20,vat:23,warranty:'3 anos',status:'enviado',validity:30,lines:[{kind:'Equipamento',description:'Unidade',value:1000,quantity:1,unit:'un.'},{kind:'Mão de obra',description:'Montagem',value:200,quantity:1,unit:'un.'}]};
@@ -30,7 +31,7 @@ function blobs(){const m=new Map();return {m,set:async(k,v,o)=>m.set(k,{data:v,m
 function server(){
  const f=fakeDb(),store=blobs();
  // Each server module runs in its own context, sharing the same database and blob store.
- const ctx=()=>vm.createContext({...f,...portfolio,...pageStyle,...googleOp,Response,URL,Buffer,Headers,console,structuredClone,randomBytes:k=>Buffer.alloc(k,++n),process:{env:{}},store});
+ const ctx=()=>vm.createContext({...f,...portfolio,...pageStyle,...googleOp,...resumo,Response,URL,Buffer,Headers,console,structuredClone,randomBytes:k=>Buffer.alloc(k,++n),process:{env:{}},store});
  const c=ctx(),w=ctx(),q=ctx();
  for(const p of ['public/quote-math.js','public/gestao.js','public/quote-obra.js','public/solucoes.js'])vm.runInContext(read(p),c);
  vm.runInContext(ts('netlify/lib/proposta.ts'),c);vm.runInContext(ts('netlify/lib/whatsapp.ts'),w);vm.runInContext(ts('netlify/lib/quotes.ts'),q);
@@ -88,7 +89,7 @@ test('awarding opens the job once; the client can change their mind and the job 
 test('choosing another quote sent together replaces the earlier choice',async()=>{
  const s=server();s.f.tables.quotes.push({id:1,document:sample},{id:2,document:{...sample,brand:'Daikin'}});
  const a=await s.send(1,'grupo123'),b=await s.send(2,'grupo123');
- assert.match(await (await s.call(a)).text(),/Outras propostas enviadas[\s\S]*Ar condicionado Daikin/);
+ assert.match(await (await s.call(a)).text(),/Outras propostas enviadas[\s\S]*Ar condicionado monosplit · Marca: Daikin/);
  await s.call(a,'POST',{kind:'adjudicar'});await s.call(b,'POST',{kind:'adjudicar'});
  const ev=s.f.tables.quote_events.filter(e=>e.quoteId===1).map(e=>e.kind);assert.deepEqual(ev,['enviado','adjudicar','trocou']);
  assert.equal(s.f.tables.quotes[0].document.status,'enviado');assert.equal(s.f.tables.quotes[1].document.status,'aceite');

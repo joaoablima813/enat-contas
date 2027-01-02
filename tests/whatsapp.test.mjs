@@ -1,3 +1,4 @@
+import { resumoOrcamento } from '../netlify/lib/resumo-orcamento.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -10,7 +11,7 @@ const browser=()=>{const c=vm.createContext({window:{},navigator:{},document:{ad
 const server=rows=>{
  const source=readFileSync(new URL('../netlify/lib/whatsapp.ts',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace(/export /g,'');
  const blobs=new Map(),store={set:async(k,v,o)=>blobs.set(k,{data:v,metadata:o.metadata}),setJSON:async(k,v)=>blobs.set(k,{data:v}),getWithMetadata:async k=>blobs.get(k)||null};
- const c=vm.createContext({db:{select:()=>({from:()=>({where:async()=>rows})})},quotes:{},eq:()=>null,Response,Buffer,URL,randomBytes:n=>Buffer.alloc(n,7),store,process:{env:{}}});
+ const c=vm.createContext({db:{select:()=>({from:()=>({where:async()=>rows})})},quotes:{},eq:()=>null,resumoOrcamento,Response,Buffer,URL,randomBytes:n=>Buffer.alloc(n,7),store,process:{env:{}}});
  vm.runInContext(stripTypeScriptTypes(source),c);return c;
 };
 

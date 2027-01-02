@@ -4,6 +4,7 @@ import { db } from '../../db/index.js';
 import { quotes, quoteEvents } from '../../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
+import { resumoOrcamento } from './resumo-orcamento.mjs';
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 // The PDF link in messages sent before the quote page existed, and the quote page link.
@@ -29,7 +30,7 @@ export async function handleWhatsapp(req: Request, path: string, store: any) {
   const token = randomBytes(18).toString('base64url');
   let portal = '';
   if (q.lead) {
-    try { const { addProposta } = await import('./pedido.mjs'); portal = await addProposta(store, q.lead, q.client, { token, quote: row.id, numero: number, titulo: (q.topics || []).join(', ') || 'Orçamento', total: await quoteTotal(q) }); }
+    try { const { addProposta } = await import('./pedido.mjs'); portal = await addProposta(store, q.lead, q.client, { token, quote: row.id, numero: number, ...resumoOrcamento(q), total: await quoteTotal(q) }); }
     catch (e: any) { console.error('página do cliente', e?.message); }
   }
   // Link mais recente de cada orçamento, usado nos lembretes automáticos.

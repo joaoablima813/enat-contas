@@ -7,6 +7,7 @@ import { db } from '../../db/index.js';
 import { quotes, quoteEvents } from '../../db/schema.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
+import { resumoOrcamento } from './resumo-orcamento.mjs';
 import '../../public/quote-math.js';
 import '../../public/gestao.js';
 import '../../public/quote-obra.js';
@@ -33,6 +34,8 @@ export const isBot = (ua: string) => !ua || /bot|crawl|spider|preview|facebookex
 const COMPANY = { name: 'Enat - Ponte de Lima', email: 'pontedelima@enat.pt', contact: 'João Lima', role: 'Responsável comercial' };
 const quoteNumber = (id: number, date: string) => 'ORC ' + (String(date || '').slice(0, 4) || new Date().getFullYear()) + '/' + String(id).padStart(4, '0');
 const subject = (q: any) => [(q.topics || []).join(' + '), String(q.brand || '').trim()].filter(Boolean).join(' ');
+// Nas outras propostas: o que é (mono/multisplit) e a marca, para o cliente as distinguir.
+const resumo = (q: any) => { const r = resumoOrcamento(q); return [r.titulo, r.marca && 'Marca: ' + r.marca].filter(Boolean).join(' · '); };
 const validity = (q: any) => Number(q.validity) || 15;
 const expires = (q: any) => new Date(Date.parse(q.date + 'T00:00:00Z') + validity(q) * 864e5).toISOString().slice(0, 10);
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -232,7 +235,7 @@ function body(token: string, row: any, answer: any, others: any[], e: any, views
   const gEquip = e.garantiaEquip || '3 anos', gInst = e.garantiaInst || '2 anos';
   const firstName = String(q.client || '').trim().split(/\s+/)[0] || '';
   const current = answer ? `<div class="answer a-${answer.kind}" id="current"><span class="dot"></span><div><b>A sua resposta: ${esc(ANSWERS[answer.kind])}</b><small>${esc(when(answer.createdAt))}${answer.note ? ' · «' + esc(answer.note) + '»' : ''}</small><small>Pode mudar a sua resposta a qualquer momento.</small>${answer.kind === 'adjudicar' ? payHtml(row) : ''}</div></div>` : '<div id="current"></div>';
-  const list = others.length ? `<section class="card"><h2>Outras propostas enviadas</h2><p class="muted">Recebeu ${others.length + 1} propostas. Pode abrir cada uma e escolher a que prefere.</p>${others.map(s => `<a class="other" href="/proposta/${esc(s.token)}"><span><b>${esc(quoteNumber(s.row.id, s.row.document.date))}</b><small>${esc(subject(s.row.document))}</small></span><em>${esc(eur(G.quoteTotals(s.row.document).total))}</em></a>`).join('')}</section>` : '';
+  const list = others.length ? `<section class="card"><h2>Outras propostas enviadas</h2><p class="muted">Recebeu ${others.length + 1} propostas. Pode abrir cada uma e escolher a que prefere.</p>${others.map(s => `<a class="other" href="/proposta/${esc(s.token)}"><span><b>${esc(quoteNumber(s.row.id, s.row.document.date))}</b><small>${esc(resumo(s.row.document))}</small></span><em>${esc(eur(G.quoteTotals(s.row.document).total))}</em></a>`).join('')}</section>` : '';
   const terms = ['Proposta válida até ' + day(until), 'Pagamento: 50% na adjudicação e 50% na conclusão da obra, por transferência bancária', 'Garantia dos equipamentos: ' + gEquip + ' · Garantia de instalação: ' + gInst];
 
   // 1. Who is behind the proposal: a real person the client can reach right away.

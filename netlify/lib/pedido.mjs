@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import '../../public/pedido-perguntas.js';
 import { sugestoes } from './sugestoes.mjs';
+import { resumoOrcamento } from './resumo-orcamento.mjs';
 import { addMsg, getChat, pubMsgs, pubAnexos, tooMany, saveAnexo, cleanText, portalHtml, cleanupAnexos } from './portal.mjs';
 import { BASE_CSS } from './page-style.mjs';
 
@@ -41,8 +42,19 @@ export async function createLink(store, lead, nome, solutions) {
 export async function addProposta(store, lead, nome, x) {
   if (!LEAD.test(String(lead || ''))) return '';
   const { token, p } = await createLink(store, lead, nome, []);
-  await store.setJSON('pedido-' + token, { ...p, propostas: [...(p.propostas || []), { token: x.token, quote: x.quote, numero: x.numero, titulo: x.titulo, ...(Number.isFinite(x.total) ? { total: Math.round(x.total * 100) / 100 } : {}), at: Date.now() }].slice(-30) });
+  await store.setJSON('pedido-' + token, { ...p, propostas: [...(p.propostas || []), { token: x.token, quote: x.quote, numero: x.numero, titulo: x.titulo, ...(x.marca ? { marca: x.marca } : {}), ...(Number.isFinite(x.total) ? { total: Math.round(x.total * 100) / 100 } : {}), at: Date.now() }].slice(-30) });
   return token;
+}
+// Cada orçamento na página do cliente mostra o que é (mono/multisplit) e a marca, lidos do orçamento guardado
+// (assim também os links antigos, que só tinham a tipologia, ficam distinguíveis).
+async function resumirPropostas(list) {
+  if (!Array.isArray(list) || !list.length) return list || [];
+  try {
+    const [{ db }, { quotes }, { inArray }] = await Promise.all([import('../../db/index.js'), import('../../db/schema.js'), import('drizzle-orm')]);
+    const ids = [...new Set(list.map((x) => x.quote).filter(Number.isInteger))];
+    const rows = ids.length ? await db.select().from(quotes).where(inArray(quotes.id, ids)) : [];
+    return list.map((x) => { const r = rows.find((r) => r.id === x.quote); return r ? { ...x, ...resumoOrcamento(r.document) } : x; });
+  } catch (e) { console.error('resumo dos orçamentos', e?.message); return list; }
 }
 // Orçamentos de outras empresas com mais de 12 meses: apagados (uma vez por dia).
 export async function limparAnexos(store, now = Date.now()) {
@@ -197,8 +209,8 @@ export async function handlePedidoPublic(req, token, sub, store) {
   }
   if (req.method !== 'GET') return json(405, { error: 'Método não permitido.' });
   if (gone) return new Response(page('Link indisponível', '<section class="card"><h1>Este link já não está disponível</h1><p>Contacte-nos para receber o seu novo link: <a href="mailto:pontedelima@enat.pt">pontedelima@enat.pt</a></p></section>'), { status: 404, headers: HTML });
-  const [empresa, chat] = await Promise.all([store.get('empresa', { type: 'json' }).catch(() => null), getChat(store, token)]);
-  return new Response(page('A sua página · Enat Ponte de Lima', portalHtml(token, p, empresa || {}, pubMsgs(chat), form(token, p), p.resp ? P.summary(p.resp) : [], P.TECHS), (String(process.env.LINK_URL || '').replace(/\/+$/, '') || 'https://propostas.enat-pontedelima.pt') + '/pedido/' + token), { headers: HTML });
+  const [empresa, chat, props] = await Promise.all([store.get('empresa', { type: 'json' }).catch(() => null), getChat(store, token), resumirPropostas(p.propostas)]);
+  return new Response(page('A sua página · Enat Ponte de Lima', portalHtml(token, { ...p, propostas: props }, empresa || {}, pubMsgs(chat), form(token, p), p.resp ? P.summary(p.resp) : [], P.TECHS), (String(process.env.LINK_URL || '').replace(/\/+$/, '') || 'https://propostas.enat-pontedelima.pt') + '/pedido/' + token), { headers: HTML });
 }
 
 // ---- Envio automático por email às leads novas ----
